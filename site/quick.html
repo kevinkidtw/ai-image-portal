@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261202a">
+  <link rel="stylesheet" href="assets/style.css?v=20261202b">
 </head>
 <body>
   <!-- 測試模式提示條 -->
@@ -160,9 +160,32 @@
           <div id="quickArtworkLabel" class="artwork-label"></div>
           <div class="result-actions">
             <button id="quickDownloadBtn" class="action-btn" style="width:auto;padding:8px 24px;" type="button">下載這張</button>
+            <button id="quickUploadToggleBtn" class="btn-upload-teacher" type="button" style="display:none;">上傳給老師</button>
             <button id="quickRestartBtn" class="btn-secondary" type="button">再畫一張</button>
           </div>
           <div id="quickSavePhotoHint" class="save-photo-hint" style="display:none;"></div>
+          <!-- 就地展開：上傳作品給老師面板 -->
+          <div id="quickUploadWorkPanel" class="upload-work-panel" style="display:none;">
+            <div class="upload-panel-intro">上傳後老師會收到這張圖，檔名會用你的學校和姓名</div>
+            <div class="upload-panel-grid">
+              <div class="upload-field-group">
+                <label for="quickUploadSchoolSelect" class="upload-field-label">你的學校</label>
+                <select id="quickUploadSchoolSelect" class="upload-field-control">
+                  <option value="">請選擇學校</option>
+                </select>
+              </div>
+              <div class="upload-field-group">
+                <label for="quickUploadNameInput" class="upload-field-label">你的姓名</label>
+                <input type="text" id="quickUploadNameInput" class="upload-field-control" maxlength="20" placeholder="請輸入姓名" autocomplete="name">
+              </div>
+            </div>
+            <div id="quickUploadQuotaHint" class="upload-quota-hint" style="display:none;"></div>
+            <div class="upload-panel-actions">
+              <button id="quickUploadConfirmBtn" class="action-btn upload-confirm-btn" type="button">確認上傳</button>
+              <button id="quickUploadCancelBtn" class="btn-secondary upload-cancel-btn" type="button">先不要</button>
+            </div>
+            <div id="quickUploadResultMsg" class="upload-result-msg" role="alert" style="display:none;"></div>
+          </div>
         </div>
 
         <div class="stage-gallery-card">
@@ -185,12 +208,13 @@
   <!-- 頁尾 -->
   <footer class="footer">
     <div>這個網站由老師提供 AI 額度，請好好使用。你輸入的描述老師看得到。</div>
+    <div id="quickUploadFooterNotice" style="display:none;margin-top:4px;">上傳作品時，你的學校和姓名會一起傳給老師。</div>
   </footer>
 
-  <script src="assets/config.js?v=20261202a"></script>
-  <script src="assets/image.js?v=20261202a"></script>
-  <script src="assets/api.js?v=20261202a"></script>
-  <script src="assets/keywords.js?v=20261202a"></script>
-  <script src="assets/quick.js?v=20261202a"></script>
+  <script src="assets/config.js?v=20261202b"></script>
+  <script src="assets/image.js?v=20261202b"></script>
+  <script src="assets/api.js?v=20261202b"></script>
+  <script src="assets/keywords.js?v=20261202b"></script>
+  <script src="assets/quick.js?v=20261202b"></script>
 </body>
 </html>

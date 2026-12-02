@@ -25,7 +25,10 @@ document.addEventListener('DOMContentLoaded', function() {
     overrides: {},
     statusTimer: null,
     sessionGallery: [], // 僅存於記憶體，重新整理即消失
-    currentArtwork: null
+    currentArtwork: null,
+    uploadConfig: { enabled: false, schools: [], maxPerStudent: 3 },
+    uploading: false,
+    uploadInfoTimer: null
   };
 
   // 常見色碼與編號對照（規格 5-3）
@@ -117,6 +120,15 @@ document.addEventListener('DOMContentLoaded', function() {
   var downloadBtn = document.getElementById('downloadBtn');
   var savePhotoHint = document.getElementById('savePhotoHint');
   var restartBtn = document.getElementById('restartBtn');
+  var uploadToggleBtn = document.getElementById('uploadToggleBtn');
+  var uploadWorkPanel = document.getElementById('uploadWorkPanel');
+  var uploadSchoolSelect = document.getElementById('uploadSchoolSelect');
+  var uploadNameInput = document.getElementById('uploadNameInput');
+  var uploadQuotaHint = document.getElementById('uploadQuotaHint');
+  var uploadConfirmBtn = document.getElementById('uploadConfirmBtn');
+  var uploadCancelBtn = document.getElementById('uploadCancelBtn');
+  var uploadResultMsg = document.getElementById('uploadResultMsg');
+  var uploadFooterNotice = document.getElementById('uploadFooterNotice');
   var galleryStrip = document.getElementById('galleryStrip');
   var alertBox = document.getElementById('alertBox');
   var alertText = document.getElementById('alertText');
@@ -399,8 +411,290 @@ document.addEventListener('DOMContentLoaded', function() {
         switchMode('text');
       }
 
+      applyUploadConfig(data.upload);
       renderStylesForCurrentLevel();
       refreshStartButton();
+    });
+  }
+
+  // =========================================================
+  // 學生上傳作品給老師（教案「AI燈光畫」）
+  // =========================================================
+  function loadSavedUploader() {
+    try {
+      var raw = localStorage.getItem('ai_portal_uploader');
+      if (!raw) return { school: '', studentName: '' };
+      var parsed = JSON.parse(raw);
+      return {
+        school: (parsed && typeof parsed.school === 'string') ? parsed.school : '',
+        studentName: (parsed && typeof parsed.studentName === 'string') ? parsed.studentName : ''
+      };
+    } catch (e) {
+      return { school: '', studentName: '' };
+    }
+  }
+
+  function saveUploaderInfo(school, studentName) {
+    try {
+      localStorage.setItem('ai_portal_uploader', JSON.stringify({
+        school: school || '',
+        studentName: studentName || ''
+      }));
+    } catch (e) {
+      // 忽略無痕或儲存空間受限錯誤
+    }
+  }
+
+  function setUploadResultMessage(type, text) {
+    if (!uploadResultMsg) return;
+    if (!text) {
+      uploadResultMsg.textContent = '';
+      uploadResultMsg.style.display = 'none';
+      uploadResultMsg.className = 'upload-result-msg';
+      return;
+    }
+    uploadResultMsg.textContent = text;
+    uploadResultMsg.className = 'upload-result-msg ' + (type === 'success' ? 'success' : 'error');
+    uploadResultMsg.style.display = 'block';
+  }
+
+  function syncUploadButtonForCurrentArtwork() {
+    if (!uploadToggleBtn) return;
+    if (!state.uploadConfig.enabled) {
+      uploadToggleBtn.style.display = 'none';
+      if (uploadWorkPanel) uploadWorkPanel.style.display = 'none';
+      return;
+    }
+    uploadToggleBtn.style.display = 'inline-flex';
+    var art = state.currentArtwork;
+    if (art && art.uploaded) {
+      uploadToggleBtn.textContent = '已上傳 ✓';
+      uploadToggleBtn.disabled = true;
+      uploadToggleBtn.classList.add('uploaded');
+    } else {
+      uploadToggleBtn.textContent = '上傳給老師';
+      uploadToggleBtn.disabled = false;
+      uploadToggleBtn.classList.remove('uploaded');
+    }
+  }
+
+  function resetUploadPanelForArtwork(art) {
+    state.uploading = false;
+    if (uploadConfirmBtn) {
+      uploadConfirmBtn.disabled = false;
+      uploadConfirmBtn.textContent = '確認上傳';
+    }
+    if (art && art.uploaded) {
+      setUploadResultMessage('success', '已上傳！檔名：' + (art.uploadedFileName || ''));
+    } else {
+      setUploadResultMessage('', '');
+      if (uploadWorkPanel) uploadWorkPanel.style.display = 'none';
+    }
+    syncUploadButtonForCurrentArtwork();
+  }
+
+  function populateUploadSchools(schools) {
+    if (!uploadSchoolSelect) return;
+    var prevVal = uploadSchoolSelect.value;
+    var saved = loadSavedUploader();
+    var targetVal = prevVal || saved.school || '';
+    var list = Array.isArray(schools) ? schools : [];
+
+    // 若清單與現有選項相同則不重繪，避免打斷使用者選擇
+    var existing = [];
+    for (var i = 1; i < uploadSchoolSelect.options.length; i++) {
+      existing.push(uploadSchoolSelect.options[i].value);
+    }
+    var same = (existing.length === list.length) && existing.every(function(v, idx) { return v === list[idx]; });
+    if (!same) {
+      uploadSchoolSelect.innerHTML = '';
+      var placeholderOpt = document.createElement('option');
+      placeholderOpt.value = '';
+      placeholderOpt.textContent = list.length > 0 ? '請選擇學校' : '老師尚未設定學校清單';
+      uploadSchoolSelect.appendChild(placeholderOpt);
+
+      list.forEach(function(sch) {
+        var opt = document.createElement('option');
+        opt.value = sch;
+        opt.textContent = sch;
+        uploadSchoolSelect.appendChild(opt);
+      });
+    }
+
+    if (targetVal && list.indexOf(targetVal) !== -1) {
+      uploadSchoolSelect.value = targetVal;
+    }
+    if (uploadNameInput && !uploadNameInput.value && saved.studentName) {
+      uploadNameInput.value = saved.studentName;
+    }
+  }
+
+  function applyUploadConfig(uploadData) {
+    var enabled = Boolean(uploadData && uploadData.enabled === true);
+    var schools = (uploadData && Array.isArray(uploadData.schools)) ? uploadData.schools : [];
+    var maxPerStudent = (uploadData && uploadData.maxPerStudent) ? uploadData.maxPerStudent : 3;
+
+    state.uploadConfig = {
+      enabled: enabled,
+      schools: schools,
+      maxPerStudent: maxPerStudent
+    };
+
+    if (uploadFooterNotice) {
+      uploadFooterNotice.style.display = enabled ? 'block' : 'none';
+    }
+    if (enabled) {
+      populateUploadSchools(schools);
+    }
+    syncUploadButtonForCurrentArtwork();
+  }
+
+  function fetchUploadInfoIfReady() {
+    if (!state.uploadConfig.enabled || !uploadSchoolSelect || !uploadNameInput || !uploadQuotaHint) return;
+    var school = uploadSchoolSelect.value || '';
+    var studentName = (uploadNameInput.value || '').trim();
+    if (!school || !studentName) {
+      uploadQuotaHint.style.display = 'none';
+      uploadQuotaHint.textContent = '';
+      return;
+    }
+    var classCode = '';
+    try { classCode = localStorage.getItem('ai_portal_class_code') || ''; } catch (e) {}
+
+    ApiClient.uploadInfo({
+      classCode: classCode,
+      school: school,
+      studentName: studentName
+    }).then(function(res) {
+      if (!res.ok) {
+        if (res.code === 'BAD_NAME' || res.code === 'BAD_SCHOOL') {
+          uploadQuotaHint.textContent = res.message || '';
+          uploadQuotaHint.style.display = 'block';
+        }
+        return;
+      }
+      var usedLen = (res.data && Array.isArray(res.data.used)) ? res.data.used.length : 0;
+      var maxCount = (res.data && res.data.max) ? res.data.max : state.uploadConfig.maxPerStudent;
+      var isFull = usedLen >= maxCount;
+      uploadQuotaHint.textContent = '你已上傳 ' + usedLen + '/' + maxCount + ' 張' +
+        (isFull ? '，已經傳滿了。想換一張的話，請找老師幫忙刪掉一張' : '');
+      uploadQuotaHint.style.display = 'block';
+      // 已傳滿就先停用確認按鈕；換成其他姓名後再恢復（不影響「已上傳 ✓」狀態）
+      if (uploadConfirmBtn) {
+        if (isFull && !uploadConfirmBtn.disabled) {
+          uploadConfirmBtn.disabled = true;
+          uploadConfirmBtn.textContent = '已傳滿';
+        } else if (!isFull && uploadConfirmBtn.textContent === '已傳滿') {
+          uploadConfirmBtn.disabled = false;
+          uploadConfirmBtn.textContent = '確認上傳';
+        }
+      }
+    });
+  }
+
+  function scheduleUploadInfoFetch() {
+    if (state.uploadInfoTimer) clearTimeout(state.uploadInfoTimer);
+    state.uploadInfoTimer = setTimeout(fetchUploadInfoIfReady, 600);
+  }
+
+  if (uploadSchoolSelect) {
+    uploadSchoolSelect.addEventListener('change', function() {
+      saveUploaderInfo(uploadSchoolSelect.value, uploadNameInput ? uploadNameInput.value.trim() : '');
+      fetchUploadInfoIfReady();
+    });
+  }
+
+  if (uploadNameInput) {
+    uploadNameInput.addEventListener('input', function() {
+      saveUploaderInfo(uploadSchoolSelect ? uploadSchoolSelect.value : '', uploadNameInput.value.trim());
+      scheduleUploadInfoFetch();
+    });
+  }
+
+  if (uploadToggleBtn) {
+    uploadToggleBtn.addEventListener('click', function() {
+      if (!state.uploadConfig.enabled || !state.currentArtwork || state.currentArtwork.uploaded) return;
+      if (!uploadWorkPanel) return;
+      var isOpen = uploadWorkPanel.style.display !== 'none';
+      if (isOpen) {
+        uploadWorkPanel.style.display = 'none';
+      } else {
+        setUploadResultMessage('', '');
+        populateUploadSchools(state.uploadConfig.schools);
+        uploadWorkPanel.style.display = 'flex';
+        fetchUploadInfoIfReady();
+      }
+    });
+  }
+
+  if (uploadCancelBtn) {
+    uploadCancelBtn.addEventListener('click', function() {
+      if (uploadWorkPanel) uploadWorkPanel.style.display = 'none';
+    });
+  }
+
+  if (uploadConfirmBtn) {
+    uploadConfirmBtn.addEventListener('click', function() {
+      if (state.uploading) return;
+      var art = state.currentArtwork;
+      if (!art || !art.rawBase64) {
+        setUploadResultMessage('error', '找不到要上傳的圖片，請重新畫一張再試試看');
+        return;
+      }
+      if (art.uploaded) return;
+
+      var school = uploadSchoolSelect ? uploadSchoolSelect.value : '';
+      var studentName = uploadNameInput ? uploadNameInput.value.trim() : '';
+      if (!school) {
+        setUploadResultMessage('error', '請從選單選擇你的學校');
+        return;
+      }
+      if (!studentName) {
+        setUploadResultMessage('error', '請輸入你的姓名喔');
+        return;
+      }
+
+      saveUploaderInfo(school, studentName);
+      state.uploading = true;
+      uploadConfirmBtn.disabled = true;
+      uploadConfirmBtn.textContent = '上傳中…';
+      setUploadResultMessage('', '');
+
+      var classCode = '';
+      try { classCode = localStorage.getItem('ai_portal_class_code') || ''; } catch (e) {}
+
+      // 一律上傳原始生成圖（rawBase64），絕不加浮水印
+      ApiClient.submitWork({
+        classCode: classCode,
+        school: school,
+        studentName: studentName,
+        image: art.rawBase64,
+        mime: art.mime || 'image/png',
+        prompt: art.prompt || ''
+      }).then(function(res) {
+        state.uploading = false;
+        if (!res.ok) {
+          uploadConfirmBtn.disabled = false;
+          uploadConfirmBtn.textContent = '確認上傳';
+          setUploadResultMessage('error', res.message || '上傳失敗，請稍後再試');
+          return;
+        }
+
+        art.uploaded = true;
+        art.uploadedFileName = res.data.fileName || '';
+        uploadConfirmBtn.disabled = true;
+        uploadConfirmBtn.textContent = '已上傳 ✓';
+
+        var remainText = (res.data && res.data.remaining !== undefined) ? res.data.remaining : 0;
+        var maxNum = (res.data && res.data.max) ? res.data.max : state.uploadConfig.maxPerStudent;
+        var usedNum = Math.max(0, maxNum - remainText);
+        if (uploadQuotaHint) {
+          uploadQuotaHint.textContent = '你已上傳 ' + usedNum + '/' + maxNum + ' 張';
+          uploadQuotaHint.style.display = 'block';
+        }
+        setUploadResultMessage('success', '已上傳！檔名：' + art.uploadedFileName + '（還可以再傳 ' + remainText + ' 張）');
+        syncUploadButtonForCurrentArtwork();
+      });
     });
   }
 
@@ -1360,18 +1654,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
       state.currentArtwork = {
         src: fullImgSrc,
+        rawBase64: imgData.image,
         mime: imgData.mime || 'image/png',
         style: reqPayload.style || state.selectedStyle,
         model: imgData.model || reqPayload.modelId || state.selectedModel,
-        prompt: reqPayload.prompt
+        prompt: reqPayload.prompt,
+        uploaded: false,
+        uploadedFileName: ''
       };
 
-      // 顯示大圖與成果卡片
+      // 顯示大圖與成果卡片，並重置新圖片的上傳狀態
       artworkImage.src = fullImgSrc;
       var artworkLabel = document.getElementById('artworkLabel');
       if (artworkLabel) {
         artworkLabel.textContent = formatArtworkLabel(state.currentArtwork);
       }
+      resetUploadPanelForArtwork(state.currentArtwork);
       if (stageEmptyState) stageEmptyState.style.display = 'none';
       resultCard.style.display = 'block';
       if (window.innerWidth < 980) {
@@ -1540,6 +1838,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (artworkLabel) {
           artworkLabel.textContent = formatArtworkLabel(art);
         }
+        resetUploadPanelForArtwork(art);
         if (stageEmptyState) stageEmptyState.style.display = 'none';
         resultCard.style.display = 'block';
         if (window.innerWidth < 980) {

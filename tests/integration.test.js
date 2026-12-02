@@ -364,12 +364,15 @@ describe('整合測試：老師端', () => {
 });
 
 describe('靜態檢查', () => {
-  test('v1 不使用 Drive：gas/ 沒有 DriveApp，manifest 沒有 drive scope', () => {
+  // 2026-12-02 老師要求新增「作品收件」功能，規格由「完全不用 Drive」改為「只存作品、不分享、不刪除」；DriveApp 依官方文件需完整 drive 權限（老師選擇保留 DriveApp 寫法）
+  test('Drive 僅用於作品收件：只宣告 drive 一個範圍，且無分享／刪除／移入垃圾桶操作', () => {
     for (const f of GAS_ORDER) {
       const src = fs.readFileSync(path.join(ROOT, 'gas', f), 'utf8');
-      assert.ok(!/DriveApp\./.test(src), f + ' 仍在使用 DriveApp');
+      assert.ok(!/\.(setSharing|addViewers?|addEditors?|addCommenters?|setTrashed|removeFile|removeFolder)\s*\(/.test(src), f + ' 出現分享或刪除 Drive 檔案的操作');
+      assert.ok(!/Drive\.(Files|Permissions)\./.test(src), f + ' 不應使用 Drive 進階服務');
     }
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'gas', 'appsscript.json'), 'utf8'));
-    assert.ok(!manifest.oauthScopes.some((s) => s.includes('/auth/drive')), 'manifest 不應宣告 drive scope');
+    const driveScopes = manifest.oauthScopes.filter((s) => s.includes('/auth/drive'));
+    assert.deepStrictEqual(driveScopes, ['https://www.googleapis.com/auth/drive'], 'Drive 權限只允許宣告 drive 一項');
   });
 });

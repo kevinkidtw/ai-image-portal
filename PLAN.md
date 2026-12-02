@@ -124,9 +124,11 @@ AI生圖入口網站/
 
 | action | 方法 | 請求欄位 | 回應 `data` |
 |---|---|---|---|
-| `status` | GET | `classCode`（選填）、`deviceId` | `{ open, openUntil, needCode, codeOk, styles:[{id,label,emoji}], models:[{id,provider,label,desc,supportsPhoto}], defaultModel, promptHelper:{enabled}, remainingToday, deviceRemaining, cooldownSec, mode:{text:true, photo:true} }` |
+| `status` | GET | `classCode`（選填）、`deviceId` | `{ open, openUntil, needCode, codeOk, styles:[{id,label,emoji}], models:[{id,provider,label,desc,supportsPhoto}], defaultModel, promptHelper:{enabled}, remainingToday, deviceRemaining, cooldownSec, mode:{text:true, photo:true}, upload:{enabled, schools, maxPerStudent} }` |
 | `generate` | POST | `classCode`, `deviceId`, `mode`(`text`/`photo`), `style`（白名單，含 `free` 自訂風格與 7 種預設風格）, `modelId`（選填，須在老師核准白名單內）, `prompt`（上限 600 字元）, `image`(base64，photo 模式才有), `imageMime` | `{ image(base64), mime, model, deviceRemaining, remainingToday, requestId }` |
 | `expandPrompt` | POST | `classCode`, `deviceId`, `keywords`（1–10 個關鍵字）, `level`（`middle`/`upper`/`junior`）, `style`（選填） | `{ prompt, model }`（呼叫預先設定之輕量文字 AI，不扣除生圖額度） |
+| `uploadInfo` | POST | `classCode`, `deviceId`, `school`, `studentName` | `{ used:[...], remaining, max }`（查詢該生已使用序號與剩餘可上傳張數，不主動建立資料夾） |
+| `submitWork` | POST | `classCode`, `deviceId`, `school`, `studentName`, `image`(base64 原圖，不加浮水印), `mime`(`image/png`/`image/jpeg`/`image/webp`), `prompt`（選填，≤ 600 字） | `{ fileName, seq, remaining, max }`（將 6 小時內本系統生成之原圖存進老師 Google 雲端硬碟收件資料夾） |
 
 ### 3-3 老師端 action（全部 POST，全部要 `adminPassword`）
 
@@ -134,9 +136,10 @@ AI生圖入口網站/
 |---|---|
 | `admin.login` | 驗證密碼，回傳目前所有設定與今日統計 |
 | `admin.setOpen` | `{ open:boolean, minutes?:number }` 開放／關閉；有 `minutes` 就設定到期自動關閉 |
-| `admin.setConfig` | 改 `classCode`、`dailyLimitGlobal`、`dailyLimitPerDevice`、`cooldownSec`、`maxConcurrent`、`provider`、`allowPhoto`、`allowedModels`、`defaultModel`、`promptHelperEnabled`、`promptHelperModel` |
+| `admin.setConfig` | 改 `classCode`、`dailyLimitGlobal`、`dailyLimitPerDevice`、`cooldownSec`、`maxConcurrent`、`provider`、`allowPhoto`、`allowedModels`、`defaultModel`、`promptHelperEnabled`、`promptHelperModel`、`uploadEnabled`、`uploadSchools`、`uploadMaxPerStudent`、`uploadFolderName`、`uploadDailyPerDevice` |
 | `admin.newClassCode` | 伺服器隨機產生 4 碼數字通行碼並回傳 |
 | `admin.logs` | `{ limit≤100 }` 讀最近 N 筆紀錄 |
+| `admin.uploads` | `{ limit≤200 }` 讀最近 N 筆作品上傳紀錄（新到舊）、各校件數統計 `countsBySchool` 與收件資料夾網址 `folderUrl` |
 | `admin.blockDevice` / `admin.unblockDevice` | 封鎖／解除某裝置 |
 | `admin.stats` | 今日：成功數、失敗數、被擋數、估計花費（單價取 `COST_PER_IMAGE_USD`，未設定就回 `null`） |
 
@@ -159,6 +162,13 @@ AI生圖入口網站/
 | `PROVIDER_ERROR` | 供應商錯誤、逾時、額度不足 | AI 暫時忙不過來，稍後再試 |
 | `ADMIN_AUTH` | 管理密碼錯誤 | （老師端）密碼錯誤 |
 | `ADMIN_LOCKED` | 密碼錯太多次 | （老師端）錯誤次數過多，請 10 分鐘後再試 |
+| `UPLOAD_CLOSED` | 老師未開放作品上傳 | 老師還沒開放上傳作品喔！ |
+| `UPLOAD_LIMIT` | 學生已達可上傳張數上限 | 你已經上傳 {n} 張了，如果想換一張，請找老師幫忙刪掉一張 |
+| `BAD_NAME` | 學生姓名格式不合法 | 姓名只能用中文、英文或數字，不能有空白或符號喔 |
+| `BAD_SCHOOL` | 學校不在老師設定的清單內 | 請從選單選擇你的學校 |
+| `IMAGE_EXPIRED` | 圖片不在 6 小時內的系統生成指紋快取 | 找不到這張圖的生成紀錄（可能超過 6 小時了），請重新畫一張再上傳 |
+| `DUPLICATE_UPLOAD` | 同一張圖片重複上傳 | 這張圖已經上傳過囉！ |
+| `UPLOAD_DEVICE_LIMIT` | 單台裝置今日上傳次數達上限 | 這台裝置今天上傳太多次了，請找老師幫忙 |
 
 ---
 
@@ -219,11 +229,15 @@ generate 流程：
 
 ### 4-5 個資與學生肖像
 
-- **v1 不存任何圖片**：照片只在記憶體裡轉一手就丟。程式裡不准出現 `DriveApp`（2026-10-07 review 決定移除存圖功能：`drive.file` 權限開不到老師自建的資料夾，清理程式也有誤刪老師檔案的風險）。
-- 紀錄表**只記**：時間、deviceId 前 8 碼（裝置短碼）、mode、style、prompt 文字、結果代碼、耗時、供應商、錯誤細節（供應商原始錯誤，截斷到 300 字元）。**不記圖片、不記 IP**（GAS 本來就拿不到 IP）。
+- **一般生圖不自動存圖；`DriveApp` 僅用於「作品收件（上傳給老師）」功能**：
+  - 一般生圖流程（`generate`）仍不保存任何圖片；照片模式的上傳原圖僅在記憶體中轉交 AI 後即丟棄。
+  - 僅在老師主動開啟 `UPLOAD_ENABLED` 且學生按下「上傳給老師」時，才透過 `DriveApp` 將 6 小時內由本系統生成的原圖存進老師私有的 Google 雲端硬碟收件資料夾。
+  - OAuth 權限：`https://www.googleapis.com/auth/drive`（2026-12-02 查證：`DriveApp` 官方文件只列完整 drive 範圍，`drive.file` 無法使用；老師決定保留 `DriveApp` 寫法並授予完整權限）。程式碼不得有任何分享或刪除動作，由 `tests/integration.test.js` 靜態檢查把關。收件根資料夾與各校子資料夾**一律由程式自行建立**（`DriveApp.createFolder`），不得嘗試讀取老師手動建立的既有資料夾。
+  - **嚴禁**任何分享設定（`setSharing`、`addViewer`、`addEditor`）、推送圖片到 GitHub、或任何刪除／移到垃圾桶（`setTrashed`）的程式碼；如需刪除重傳，由老師自行至 Google 雲端硬碟手動刪除。
+- 生圖紀錄表（`Logs`）**只記**：時間、deviceId 前 8 碼（裝置短碼）、mode、style、prompt 文字、結果代碼、耗時、供應商、錯誤細節（截斷到 300 字元）、模型。
+- 上傳紀錄表（同一試算表之 `上傳紀錄` 工作表）記錄：時間、學校、姓名、序號、檔名、裝置短碼（前 8 碼）、檔案連結、提示詞。**不記 IP**（GAS 本來就拿不到 IP）。
 - 寫進試算表的所有字串，若以 `=` `+` `-` `@` 開頭，前面要加上單引號 `'`，防止公式注入。
-- **嚴禁**任何推送到 GitHub 或公開分享的程式碼。
-- 手冊要提醒：照片模式涉及學生肖像，建議先取得家長同意，或課堂上只用文字模式。
+- **照片模式與作品收件個資提醒**：照片模式產出的作品可能包含學生肖像，且作品上傳會一併傳送學校與姓名給老師；使用前建議先取得家長同意，學生端頁尾亦會明確告知。
 
 ---
 
@@ -260,6 +274,12 @@ generate 流程：
 | `LOG_SHEET_ID` | 由 `setupOnce()` 自動建立 | |
 | `COST_PER_IMAGE_USD` | 空 | 老師依自己的帳單填入單價；空值時後台顯示「未設定單價」，不要寫死估計值 |
 | `BLOCKED_DEVICES` | `[]` | JSON 陣列，存的是**裝置短碼（前 8 碼）**，比對時用 `deviceId.substring(0, 8)` |
+| `UPLOAD_ENABLED` | `false` | 是否開放學生「上傳作品給老師」（**預設關閉**） |
+| `UPLOAD_SCHOOLS` | `[]` | JSON 字串陣列，允許上傳的學校白名單（最多 50 間、不重複） |
+| `UPLOAD_MAX_PER_STUDENT` | `3` | 每位學生最多可保留的有效作品張數（1–10） |
+| `UPLOAD_FOLDER_NAME` | `AI燈光畫作品` | 雲端硬碟收件根資料夾名稱（1–40 字，不含 `/` `\`；變更時會清空 `UPLOAD_FOLDER_ID`） |
+| `UPLOAD_FOLDER_ID` | 空字串 | 由程式建立收件根資料夾後自動寫入之資料夾 ID |
+| `UPLOAD_DAILY_PER_DEVICE` | `10` | 每台裝置每日最多可上傳次數（1–100） |
 
 設定值讀取要集中在 `Store.getConfig()`，有預設值與型別轉換（字串 → 數字／布林），不要散落在各檔案。
 
@@ -281,7 +301,7 @@ generate 流程：
 ### 5-4 其他
 
 - `doGet` / `doPost` 最外層要 try/catch，任何未預期錯誤都回 `{ok:false, code:"PROVIDER_ERROR"}`，並把 stack 寫進紀錄表，**不回傳給前端**。
-- `appsscript.json`：`"timeZone": "Asia/Taipei"`，`webapp.executeAs: "USER_DEPLOYING"`，`webapp.access: "ANYONE_ANONYMOUS"`，並列出需要的 `oauthScopes`（external_request、spreadsheets、script.scriptapp）。不要要求不需要的權限，v1 不宣告任何 drive scope。
+- `appsscript.json`：`"timeZone": "Asia/Taipei"`，`webapp.executeAs: "USER_DEPLOYING"`，`webapp.access: "ANYONE_ANONYMOUS"`，並列出需要的 `oauthScopes`（`script.external_request`、`spreadsheets`、`script.scriptapp`、`drive.file`）。僅於作品收件使用最小權限 `drive.file`，不得宣告完整的 `drive` scope。
 - `Setup.gs`：
   - `setupOnce()`：寫入所有預設屬性（已存在的不覆蓋）、建立紀錄試算表、`installTriggers()`。
   - `installTriggers()`：每日凌晨 3 點跑 `cleanup()`（清舊計數 key）。重複執行不能產生重複觸發器。

@@ -830,6 +830,148 @@ h1, h2, h3, h4, h5, h6, button, input, select, textarea {
   color: var(--ink-2);
 }
 
+/* 學生上傳作品給老師按鈕與就地面板 */
+.btn-upload-teacher {
+  min-height: 44px;
+  padding: 8px 20px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.btn-upload-teacher:hover:not(:disabled) {
+  background: #DBEAFE;
+}
+
+.btn-upload-teacher:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.btn-upload-teacher.uploaded {
+  background: var(--success-soft);
+  border-color: #6EE7B7;
+  color: var(--success);
+  opacity: 1;
+}
+
+.upload-work-panel {
+  margin-top: 14px;
+  padding: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.upload-panel-intro {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.upload-panel-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .upload-panel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.upload-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.upload-field-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.upload-field-control {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.upload-field-control:focus {
+  border-color: var(--accent);
+}
+
+.upload-quota-hint {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border: 1px solid #BFDBFE;
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+
+.upload-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.upload-confirm-btn {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 22px;
+  font-size: 16px;
+}
+
+.upload-cancel-btn {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 15px;
+}
+
+.upload-result-msg {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  line-height: 1.5;
+}
+
+.upload-result-msg.success {
+  background: var(--success-soft);
+  border: 1px solid #A7F3D0;
+  color: var(--success);
+}
+
+.upload-result-msg.error {
+  background: var(--danger-soft);
+  border: 1px solid #FECACA;
+  color: var(--danger);
+}
+
 /* 膠捲作品列 */
 .stage-gallery-card {
   background: rgba(255, 255, 255, 0.92);
@@ -1736,7 +1878,8 @@ h1, h2, h3, h4, h5, h6, button, input, select, textarea {
 .helper-field input[type="number"],
 .helper-field input[type="password"],
 .helper-field input[type="text"],
-.helper-field select {
+.helper-field select,
+.helper-field textarea {
   width: 100%;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -1748,10 +1891,37 @@ h1, h2, h3, h4, h5, h6, button, input, select, textarea {
   outline: none;
 }
 
+.helper-field textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
 .helper-field input:focus,
-.helper-field select:focus {
+.helper-field select:focus,
+.helper-field textarea:focus {
   border-color: var(--accent);
   background: var(--surface);
+}
+
+.upload-school-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.upload-school-count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .admin-models-section {

@@ -97,6 +97,12 @@ var Admin = {
       allowPhoto: config.allowPhoto,
       costPerImageUsd: config.costPerImageUsd,
       blockedDevices: config.blockedDevices,
+      uploadEnabled: Boolean(config.uploadEnabled),
+      uploadSchools: Array.isArray(config.uploadSchools) ? config.uploadSchools : [],
+      uploadMaxPerStudent: config.uploadMaxPerStudent,
+      uploadFolderName: config.uploadFolderName,
+      uploadDailyPerDevice: config.uploadDailyPerDevice,
+      uploadFolderUrl: Store.getUploadFolderUrl(config),
       hasGeminiKey: Boolean(config.geminiApiKey && config.geminiApiKey.trim() !== ''),
       hasOpenAIKey: Boolean(config.openaiApiKey && config.openaiApiKey.trim() !== ''),
       hasXaiKey: Boolean(config.xaiApiKey && config.xaiApiKey.trim() !== '')
@@ -318,6 +324,64 @@ var Admin = {
           configUpdates.classCode = body.classCode;
         }
 
+        if (body.uploadEnabled !== undefined) {
+          if (typeof body.uploadEnabled !== 'boolean') {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.uploadEnabled = body.uploadEnabled;
+        }
+
+        if (body.uploadSchools !== undefined) {
+          if (!Array.isArray(body.uploadSchools) || body.uploadSchools.length > 50) {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          var cleanSchools = [];
+          var seenSchools = {};
+          for (var scIdx = 0; scIdx < body.uploadSchools.length; scIdx++) {
+            var rawSchool = body.uploadSchools[scIdx];
+            var normSchool = Logic.normalizeUploadName(rawSchool);
+            if (!normSchool) {
+              return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+            }
+            if (seenSchools[normSchool]) {
+              return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+            }
+            seenSchools[normSchool] = true;
+            cleanSchools.push(normSchool);
+          }
+          configUpdates.uploadSchools = cleanSchools;
+        }
+
+        if (body.uploadMaxPerStudent !== undefined) {
+          if (typeof body.uploadMaxPerStudent !== 'number' || !Number.isInteger(body.uploadMaxPerStudent) || body.uploadMaxPerStudent < 1 || body.uploadMaxPerStudent > 10) {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.uploadMaxPerStudent = body.uploadMaxPerStudent;
+        }
+
+        if (body.uploadDailyPerDevice !== undefined) {
+          if (typeof body.uploadDailyPerDevice !== 'number' || !Number.isInteger(body.uploadDailyPerDevice) || body.uploadDailyPerDevice < 1 || body.uploadDailyPerDevice > 100) {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.uploadDailyPerDevice = body.uploadDailyPerDevice;
+        }
+
+        if (body.uploadFolderName !== undefined) {
+          if (typeof body.uploadFolderName !== 'string') {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          var trimmedFolder = body.uploadFolderName.trim();
+          var folderChars = Array.from(trimmedFolder);
+          if (folderChars.length < 1 || folderChars.length > 40 || /[\/\\]/.test(trimmedFolder)) {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.uploadFolderName = trimmedFolder;
+          // 資料夾名稱若改變，清空 UPLOAD_FOLDER_ID（下次上傳建立新資料夾）
+          if (trimmedFolder !== config.uploadFolderName) {
+            configUpdates.uploadFolderId = '';
+          }
+        }
+
         Store.setConfig(configUpdates);
         var newConf = Store.getConfig();
         return {
@@ -407,6 +471,19 @@ var Admin = {
         return {
           ok: true,
           data: todayStats
+        };
+      }
+
+      case 'admin.uploads': {
+        var uploadLimit = Math.min(200, Math.max(1, parseInt(body.limit || 100, 10) || 100));
+        var uploadRes = Store.getUploadLogs(config.logSheetId, uploadLimit);
+        return {
+          ok: true,
+          data: {
+            items: uploadRes.items,
+            countsBySchool: uploadRes.countsBySchool,
+            folderUrl: Store.getUploadFolderUrl(config)
+          }
         };
       }
 

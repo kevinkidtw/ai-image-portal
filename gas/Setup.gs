@@ -193,3 +193,21 @@ function selfTest() {
 
   return results;
 }
+
+/**
+ * 建立或取得「作品收件」Google 雲端硬碟根資料夾並輸出其網址
+ * 老師第一次部署或更新啟用作品收件功能時，請於編輯器執行此函式以完成雲端硬碟授權
+ * @returns {{id: string, name: string, url: string}}
+ */
+function setupUploadFolder() {
+  var config = Store.getConfig();
+  var folder = Store.getOrCreateUploadRoot(config);
+  var url = folder.getUrl();
+  console.log('作品收件資料夾已就緒：' + folder.getName());
+  console.log('收件資料夾網址：' + url);
+  return {
+    id: folder.getId(),
+    name: folder.getName(),
+    url: url
+  };
+}

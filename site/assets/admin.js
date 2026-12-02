@@ -55,6 +55,19 @@ document.addEventListener('DOMContentLoaded', function() {
   var saveConfigBtn = document.getElementById('saveConfigBtn');
   var saveConfigMsg = document.getElementById('saveConfigMsg');
 
+  // 作品收件（上傳給老師）
+  var inputUploadEnabled = document.getElementById('inputUploadEnabled');
+  var inputUploadSchools = document.getElementById('inputUploadSchools');
+  var inputUploadMaxPerStudent = document.getElementById('inputUploadMaxPerStudent');
+  var inputUploadDailyPerDevice = document.getElementById('inputUploadDailyPerDevice');
+  var inputUploadFolderName = document.getElementById('inputUploadFolderName');
+  var saveUploadConfigBtn = document.getElementById('saveUploadConfigBtn');
+  var saveUploadConfigMsg = document.getElementById('saveUploadConfigMsg');
+  var uploadFolderLink = document.getElementById('uploadFolderLink');
+  var refreshUploadsBtn = document.getElementById('refreshUploadsBtn');
+  var uploadCountsBySchool = document.getElementById('uploadCountsBySchool');
+  var uploadsTableBody = document.getElementById('uploadsTableBody');
+
   // 日誌表格
   var logsTableBody = document.getElementById('logsTableBody');
   var refreshLogsBtn = document.getElementById('refreshLogsBtn');
@@ -123,6 +136,8 @@ document.addEventListener('DOMContentLoaded', function() {
     renderStudentUrls();
     renderStats();
     renderConfigForm();
+    renderUploadConfigForm();
+    loadUploads();
     loadLogs();
   }
 
@@ -455,6 +470,182 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // 4-2. 作品收件設定與紀錄
+  function updateUploadFolderLink(url) {
+    if (!uploadFolderLink) return;
+    if (url && typeof url === 'string' && /^https:\/\//i.test(url)) {
+      uploadFolderLink.href = url;
+      uploadFolderLink.style.display = 'inline-flex';
+    } else {
+      uploadFolderLink.removeAttribute('href');
+      uploadFolderLink.style.display = 'none';
+    }
+  }
+
+  function renderUploadConfigForm() {
+    var c = state.config;
+    if (!c) return;
+    if (inputUploadEnabled) inputUploadEnabled.checked = Boolean(c.uploadEnabled);
+    if (inputUploadSchools) {
+      inputUploadSchools.value = Array.isArray(c.uploadSchools) ? c.uploadSchools.join('\n') : '';
+    }
+    if (inputUploadMaxPerStudent) {
+      inputUploadMaxPerStudent.value = c.uploadMaxPerStudent || 3;
+    }
+    if (inputUploadDailyPerDevice) {
+      inputUploadDailyPerDevice.value = c.uploadDailyPerDevice || 10;
+    }
+    if (inputUploadFolderName) {
+      inputUploadFolderName.value = c.uploadFolderName || 'AI燈光畫作品';
+    }
+    updateUploadFolderLink(c.uploadFolderUrl || null);
+  }
+
+  if (saveUploadConfigBtn) {
+    saveUploadConfigBtn.addEventListener('click', function() {
+      if (saveUploadConfigMsg) saveUploadConfigMsg.style.display = 'none';
+
+      var rawLines = (inputUploadSchools ? inputUploadSchools.value : '').split(/\r?\n/);
+      var schools = [];
+      for (var i = 0; i < rawLines.length; i++) {
+        var line = rawLines[i].trim();
+        if (line !== '') {
+          schools.push(line);
+        }
+      }
+
+      var updates = {
+        uploadEnabled: inputUploadEnabled ? Boolean(inputUploadEnabled.checked) : false,
+        uploadSchools: schools,
+        uploadMaxPerStudent: parseInt(inputUploadMaxPerStudent ? inputUploadMaxPerStudent.value : '3', 10),
+        uploadDailyPerDevice: parseInt(inputUploadDailyPerDevice ? inputUploadDailyPerDevice.value : '10', 10),
+        uploadFolderName: inputUploadFolderName ? inputUploadFolderName.value.trim() : 'AI燈光畫作品'
+      };
+
+      ApiClient.adminRequest('admin.setConfig', updates).then(function(res) {
+        if (res.ok) {
+          state.config = res.data;
+          renderUploadConfigForm();
+          loadUploads();
+          if (saveUploadConfigMsg) {
+            saveUploadConfigMsg.textContent = '作品收件設定已儲存！';
+            saveUploadConfigMsg.style.color = 'var(--success)';
+            saveUploadConfigMsg.style.display = 'inline';
+          }
+        } else {
+          if (saveUploadConfigMsg) {
+            saveUploadConfigMsg.textContent = '儲存失敗：' + (res.message || '請檢查學校清單（不可重複、不可含底線或符號）、上限與資料夾名稱');
+            saveUploadConfigMsg.style.color = 'var(--danger)';
+            saveUploadConfigMsg.style.display = 'inline';
+          }
+        }
+      });
+    });
+  }
+
+  function renderUploadCounts(countsBySchool) {
+    if (!uploadCountsBySchool) return;
+    uploadCountsBySchool.innerHTML = '';
+    var keys = countsBySchool ? Object.keys(countsBySchool) : [];
+    if (keys.length === 0) {
+      var emptySpan = document.createElement('span');
+      emptySpan.style.fontSize = '13px';
+      emptySpan.style.color = 'var(--ink-2)';
+      emptySpan.textContent = '尚無上傳作品';
+      uploadCountsBySchool.appendChild(emptySpan);
+      return;
+    }
+
+    keys.forEach(function(sch) {
+      var chip = document.createElement('span');
+      chip.className = 'upload-school-count-chip';
+      chip.textContent = sch + '：' + countsBySchool[sch] + ' 件';
+      uploadCountsBySchool.appendChild(chip);
+    });
+  }
+
+  function loadUploads() {
+    if (!uploadsTableBody) return;
+    ApiClient.adminRequest('admin.uploads', { limit: 100 }).then(function(res) {
+      if (!res.ok || !res.data) return;
+
+      updateUploadFolderLink(res.data.folderUrl || (state.config && state.config.uploadFolderUrl) || null);
+      renderUploadCounts(res.data.countsBySchool || {});
+
+      var items = Array.isArray(res.data.items) ? res.data.items : [];
+      uploadsTableBody.innerHTML = '';
+
+      if (items.length === 0) {
+        var emptyTr = document.createElement('tr');
+        var emptyTd = document.createElement('td');
+        emptyTd.colSpan = 5;
+        emptyTd.style.textAlign = 'center';
+        emptyTd.style.color = 'var(--text-muted)';
+        emptyTd.textContent = '目前尚無學生上傳作品';
+        emptyTr.appendChild(emptyTd);
+        uploadsTableBody.appendChild(emptyTr);
+        return;
+      }
+
+      items.forEach(function(item) {
+        var tr = document.createElement('tr');
+
+        // 1. 時間
+        var timeStr = item.timestamp || '';
+        try {
+          var d = new Date(item.timestamp);
+          if (!isNaN(d.getTime())) {
+            var mm = ('0' + (d.getMonth() + 1)).slice(-2);
+            var dd = ('0' + d.getDate()).slice(-2);
+            var hh = ('0' + d.getHours()).slice(-2);
+            var mi = ('0' + d.getMinutes()).slice(-2);
+            var ss = ('0' + d.getSeconds()).slice(-2);
+            timeStr = mm + '/' + dd + ' ' + hh + ':' + mi + ':' + ss;
+          }
+        } catch (e) {}
+
+        var tdTime = document.createElement('td');
+        tdTime.textContent = timeStr;
+        tr.appendChild(tdTime);
+
+        // 2. 學校
+        var tdSchool = document.createElement('td');
+        tdSchool.textContent = item.school || '';
+        tr.appendChild(tdSchool);
+
+        // 3. 姓名
+        var tdName = document.createElement('td');
+        tdName.textContent = item.studentName || '';
+        tr.appendChild(tdName);
+
+        // 4. 序號
+        var tdSeq = document.createElement('td');
+        tdSeq.textContent = item.seq !== undefined && item.seq !== null ? String(item.seq) : '';
+        tr.appendChild(tdSeq);
+
+        // 5. 檔名連結（只允許 https:// 連結，防止 javascript: 注入）
+        var tdFile = document.createElement('td');
+        if (item.fileUrl && typeof item.fileUrl === 'string' && /^https:\/\//i.test(item.fileUrl)) {
+          var a = document.createElement('a');
+          a.href = item.fileUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = item.fileName || '查看檔案';
+          tdFile.appendChild(a);
+        } else {
+          tdFile.textContent = item.fileName || '';
+        }
+        tr.appendChild(tdFile);
+
+        uploadsTableBody.appendChild(tr);
+      });
+    });
+  }
+
+  if (refreshUploadsBtn) {
+    refreshUploadsBtn.addEventListener('click', loadUploads);
+  }
+
   // 5. 讀取並渲染日誌紀錄
   function loadLogs() {
     ApiClient.adminRequest('admin.logs', { limit: 50 }).then(function(res) {
@@ -622,6 +813,7 @@ document.addEventListener('DOMContentLoaded', function() {
           }
         });
         loadLogs();
+        loadUploads();
       }
     }, 15000);
   }

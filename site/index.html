@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261202a">
+  <link rel="stylesheet" href="assets/style.css?v=20261202b">
 </head>
 <body>
   <!-- 測試模式提示條 -->
@@ -235,9 +235,32 @@
             <div id="artworkLabel" class="artwork-label"></div>
             <div class="result-actions">
               <button id="downloadBtn" class="action-btn" style="width:auto;padding:8px 24px;" type="button">下載這張</button>
+              <button id="uploadToggleBtn" class="btn-upload-teacher" type="button" style="display:none;">上傳給老師</button>
               <button id="restartBtn" class="btn-secondary" type="button">再畫一張</button>
             </div>
             <div id="savePhotoHint" class="save-photo-hint" style="display:none;"></div>
+            <!-- 就地展開：上傳作品給老師面板 -->
+            <div id="uploadWorkPanel" class="upload-work-panel" style="display:none;">
+              <div class="upload-panel-intro">上傳後老師會收到這張圖，檔名會用你的學校和姓名</div>
+              <div class="upload-panel-grid">
+                <div class="upload-field-group">
+                  <label for="uploadSchoolSelect" class="upload-field-label">你的學校</label>
+                  <select id="uploadSchoolSelect" class="upload-field-control">
+                    <option value="">請選擇學校</option>
+                  </select>
+                </div>
+                <div class="upload-field-group">
+                  <label for="uploadNameInput" class="upload-field-label">你的姓名</label>
+                  <input type="text" id="uploadNameInput" class="upload-field-control" maxlength="20" placeholder="請輸入姓名" autocomplete="name">
+                </div>
+              </div>
+              <div id="uploadQuotaHint" class="upload-quota-hint" style="display:none;"></div>
+              <div class="upload-panel-actions">
+                <button id="uploadConfirmBtn" class="action-btn upload-confirm-btn" type="button">確認上傳</button>
+                <button id="uploadCancelBtn" class="btn-secondary upload-cancel-btn" type="button">先不要</button>
+              </div>
+              <div id="uploadResultMsg" class="upload-result-msg" role="alert" style="display:none;"></div>
+            </div>
           </div>
 
           <!-- 本節課的作品縮圖膠捲列 -->
@@ -255,13 +278,14 @@
   <!-- 頁尾 -->
   <footer class="footer">
     <div>這個網站由老師提供 AI 額度，請好好使用。你輸入的描述老師看得到。</div>
+    <div id="uploadFooterNotice" style="display:none;margin-top:4px;">上傳作品時，你的學校和姓名會一起傳給老師。</div>
     <div style="margin-top:4px;font-size:12px;color:var(--ink-2);">部分範本改編自 <a href="https://github.com/PicoTrex/Awesome-Nano-Banana-images" target="_blank" rel="noopener noreferrer" style="color:var(--ink);text-decoration:underline;">PicoTrex/Awesome-Nano-Banana-images</a>（Apache-2.0）</div>
   </footer>
 
-  <script src="assets/config.js?v=20261202a"></script>
-  <script src="assets/image.js?v=20261202a"></script>
-  <script src="assets/api.js?v=20261202a"></script>
-  <script src="assets/levels.js?v=20261202a"></script>
-  <script src="assets/app.js?v=20261202a"></script>
+  <script src="assets/config.js?v=20261202b"></script>
+  <script src="assets/image.js?v=20261202b"></script>
+  <script src="assets/api.js?v=20261202b"></script>
+  <script src="assets/levels.js?v=20261202b"></script>
+  <script src="assets/app.js?v=20261202b"></script>
 </body>
 </html>

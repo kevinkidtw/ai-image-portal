@@ -14,7 +14,14 @@ var ApiClient = {
     BAD_REQUEST: '好像少了什麼，檢查一下再送出',
     PROVIDER_ERROR: 'AI 暫時忙不過來，稍後再試',
     ADMIN_AUTH: '管理密碼錯誤',
-    ADMIN_LOCKED: '錯誤次數過多，請 10 分鐘後再試'
+    ADMIN_LOCKED: '錯誤次數過多，請 10 分鐘後再試',
+    UPLOAD_CLOSED: '老師還沒開放上傳作品喔！',
+    UPLOAD_LIMIT: '你已經上傳 {n} 張了，如果想換一張，請找老師幫忙刪掉一張',
+    BAD_NAME: '姓名只能用中文、英文或數字，不能有空白或符號喔',
+    BAD_SCHOOL: '請從選單選擇你的學校',
+    IMAGE_EXPIRED: '找不到這張圖的生成紀錄（可能超過 6 小時了），請重新畫一張再上傳',
+    DUPLICATE_UPLOAD: '這張圖已經上傳過囉！',
+    UPLOAD_DEVICE_LIMIT: '這台裝置今天上傳太多次了，請找老師幫忙'
   },
 
   STYLES: [
@@ -140,6 +147,45 @@ var ApiClient = {
     }
   ],
 
+  MOCK_UPLOAD_SCHOOLS: ['車城國小', '恆春國小', '牡丹國小'],
+
+  _mockUploadStore: {
+    byStudent: {},
+    uploadedImages: {},
+    records: [
+      {
+        timestamp: new Date(Date.now() - 180000).toISOString(),
+        school: '車城國小',
+        studentName: '王小明',
+        seq: 1,
+        fileName: '車城國小_王小明_1.png',
+        deviceIdShort: 'dev-a1b2',
+        fileUrl: 'https://drive.google.com/file/d/mock-file-1/view',
+        prompt: '一隻在森林裡喝水的小鹿'
+      },
+      {
+        timestamp: new Date(Date.now() - 360000).toISOString(),
+        school: '恆春國小',
+        studentName: 'Ljaljeng·Pavavaljung',
+        seq: 1,
+        fileName: '恆春國小_Ljaljeng·Pavavaljung_1.png',
+        deviceIdShort: 'dev-c3d4',
+        fileUrl: 'https://drive.google.com/file/d/mock-file-2/view',
+        prompt: '夕陽下的彩繪燈籠'
+      }
+    ]
+  },
+
+  _normalizeMockUploadName: function(str) {
+    if (typeof str !== 'string') return null;
+    var s = typeof str.normalize === 'function' ? str.normalize('NFC') : str;
+    s = s.replace(/[\s\u3000]+/g, '').replace(/[‧•・･]/g, '·');
+    var chars = Array.from(s);
+    if (chars.length < 1 || chars.length > 20) return null;
+    if (!/^[\p{L}\p{M}\p{N}·-]+$/u.test(s)) return null;
+    return s;
+  },
+
   /**
    * 查詢系統服務狀態
    * @param {string} [classCode='']
@@ -151,6 +197,12 @@ var ApiClient = {
 
     if (this.isMockMode()) {
       var mockCode = this.getMockErrorCode();
+      var mockUpload = {
+        enabled: mockCode !== 'UPLOAD_CLOSED',
+        schools: self.MOCK_UPLOAD_SCHOOLS.slice(),
+        maxPerStudent: 3
+      };
+
       if (mockCode && mockCode === 'CLOSED') {
         return Promise.resolve({
           ok: true,
@@ -166,7 +218,8 @@ var ApiClient = {
             remainingToday: 0,
             deviceRemaining: 0,
             cooldownSec: 20,
-            mode: { text: true, photo: true }
+            mode: { text: true, photo: true },
+            upload: mockUpload
           }
         });
       }
@@ -186,7 +239,8 @@ var ApiClient = {
             remainingToday: 180,
             deviceRemaining: 10,
             cooldownSec: 5,
-            mode: { text: true, photo: true }
+            mode: { text: true, photo: true },
+            upload: mockUpload
           }
         });
       }
@@ -206,7 +260,8 @@ var ApiClient = {
           remainingToday: 180,
           deviceRemaining: 10,
           cooldownSec: 5,
-          mode: { text: true, photo: true }
+          mode: { text: true, photo: true },
+          upload: mockUpload
         }
       });
     }
@@ -348,6 +403,175 @@ var ApiClient = {
     });
   },
 
+  /**
+   * 查詢學生已上傳作品數量與剩餘名額
+   * @param {Object} params - { classCode, school, studentName }
+   * @returns {Promise<{ok: boolean, data?: { used: Array<number>, remaining: number, max: number }, code?: string, message?: string}>}
+   */
+  uploadInfo: function(params) {
+    var self = this;
+    var deviceId = this.getDeviceId();
+    params = params || {};
+
+    if (this.isMockMode()) {
+      var school = params.school || '';
+      if (self.MOCK_UPLOAD_SCHOOLS.indexOf(school) === -1) {
+        return Promise.resolve({
+          ok: false,
+          code: 'BAD_SCHOOL',
+          message: self.ERROR_MESSAGES.BAD_SCHOOL
+        });
+      }
+      var normName = self._normalizeMockUploadName(params.studentName || '');
+      if (!normName) {
+        return Promise.resolve({
+          ok: false,
+          code: 'BAD_NAME',
+          message: self.ERROR_MESSAGES.BAD_NAME
+        });
+      }
+      var max = 3;
+      var key = school + '\0' + normName;
+      var used = (self._mockUploadStore.byStudent[key] || []).slice().sort(function(a, b) { return a - b; });
+      return Promise.resolve({
+        ok: true,
+        data: {
+          used: used,
+          remaining: Math.max(0, max - used.length),
+          max: max
+        }
+      });
+    }
+
+    var payload = {
+      action: 'uploadInfo',
+      deviceId: deviceId,
+      classCode: params.classCode || '',
+      school: params.school || '',
+      studentName: params.studentName || ''
+    };
+
+    return this.fetchWithTimeout(CONFIG.BACKEND_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify(payload)
+    });
+  },
+
+  /**
+   * 上傳學生作品原圖給老師
+   * @param {Object} params - { classCode, school, studentName, image, mime, prompt }
+   * @returns {Promise<{ok: boolean, data?: { fileName: string, seq: number, remaining: number, max: number }, code?: string, message?: string}>}
+   */
+  submitWork: function(params) {
+    var self = this;
+    var deviceId = this.getDeviceId();
+    params = params || {};
+
+    if (this.isMockMode()) {
+      var mockCode = this.getMockErrorCode();
+      var uploadErrorCodes = ['UPLOAD_CLOSED', 'UPLOAD_LIMIT', 'BAD_NAME', 'BAD_SCHOOL', 'IMAGE_EXPIRED', 'DUPLICATE_UPLOAD', 'UPLOAD_DEVICE_LIMIT'];
+      if (mockCode && uploadErrorCodes.indexOf(mockCode) !== -1) {
+        return new Promise(function(resolve) {
+          setTimeout(function() {
+            var errMsg = (self.ERROR_MESSAGES[mockCode] || '').replace('{n}', '3');
+            resolve({ ok: false, code: mockCode, message: errMsg });
+          }, 250);
+        });
+      }
+
+      return new Promise(function(resolve) {
+        setTimeout(function() {
+          var school = params.school || '';
+          if (self.MOCK_UPLOAD_SCHOOLS.indexOf(school) === -1) {
+            resolve({ ok: false, code: 'BAD_SCHOOL', message: self.ERROR_MESSAGES.BAD_SCHOOL });
+            return;
+          }
+          var normName = self._normalizeMockUploadName(params.studentName || '');
+          if (!normName) {
+            resolve({ ok: false, code: 'BAD_NAME', message: self.ERROR_MESSAGES.BAD_NAME });
+            return;
+          }
+          if (!params.image || typeof params.image !== 'string') {
+            resolve({ ok: false, code: 'BAD_REQUEST', message: self.ERROR_MESSAGES.BAD_REQUEST });
+            return;
+          }
+          if (self._mockUploadStore.uploadedImages[params.image]) {
+            resolve({ ok: false, code: 'DUPLICATE_UPLOAD', message: self.ERROR_MESSAGES.DUPLICATE_UPLOAD });
+            return;
+          }
+
+          var max = 3;
+          var key = school + '\0' + normName;
+          var used = (self._mockUploadStore.byStudent[key] || []).slice();
+          var nextSeq = null;
+          for (var s = 1; s <= max; s++) {
+            if (used.indexOf(s) === -1) {
+              nextSeq = s;
+              break;
+            }
+          }
+          if (nextSeq === null || used.length >= max) {
+            resolve({
+              ok: false,
+              code: 'UPLOAD_LIMIT',
+              message: self.ERROR_MESSAGES.UPLOAD_LIMIT.replace('{n}', String(max))
+            });
+            return;
+          }
+
+          var ext = params.mime === 'image/jpeg' ? 'jpg' : (params.mime === 'image/webp' ? 'webp' : 'png');
+          var fileName = school + '_' + normName + '_' + nextSeq + '.' + ext;
+          used.push(nextSeq);
+          used.sort(function(a, b) { return a - b; });
+          self._mockUploadStore.byStudent[key] = used;
+          self._mockUploadStore.uploadedImages[params.image] = fileName;
+          self._mockUploadStore.records.unshift({
+            timestamp: new Date().toISOString(),
+            school: school,
+            studentName: normName,
+            seq: nextSeq,
+            fileName: fileName,
+            deviceIdShort: deviceId.substring(0, 8),
+            fileUrl: 'https://drive.google.com/file/d/mock-' + Date.now() + '/view',
+            prompt: params.prompt || ''
+          });
+
+          resolve({
+            ok: true,
+            data: {
+              fileName: fileName,
+              seq: nextSeq,
+              remaining: Math.max(0, max - used.length),
+              max: max
+            }
+          });
+        }, 400);
+      });
+    }
+
+    var payload = {
+      action: 'submitWork',
+      deviceId: deviceId,
+      classCode: params.classCode || '',
+      school: params.school || '',
+      studentName: params.studentName || '',
+      image: params.image || '',
+      mime: params.mime || 'image/png',
+      prompt: params.prompt || ''
+    };
+
+    return this.fetchWithTimeout(CONFIG.BACKEND_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify(payload)
+    });
+  },
+
   // ==============================================================
   // 老師端 API
   // ==============================================================
@@ -377,7 +601,6 @@ var ApiClient = {
       body: JSON.stringify(payload)
     });
   },
-
   /**
    * 處理老師端的 Mock 假資料回傳
    */
@@ -417,8 +640,22 @@ var ApiClient = {
           hasOpenAIKey: false,
           hasXaiKey: true,
           costPerImageUsd: null,
-          blockedDevices: []
+          blockedDevices: [],
+          uploadEnabled: true,
+          uploadSchools: ['車城國小', '恆春國小', '牡丹國小'],
+          uploadMaxPerStudent: 3,
+          uploadFolderName: 'AI燈光畫作品',
+          uploadDailyPerDevice: 10,
+          uploadFolderUrl: 'https://drive.google.com/drive/folders/mock-upload-folder'
         }));
+
+        // 補齊舊 sessionStorage 狀態缺漏的作品收件欄位
+        if (mockState.uploadEnabled === undefined) mockState.uploadEnabled = true;
+        if (!Array.isArray(mockState.uploadSchools)) mockState.uploadSchools = ['車城國小', '恆春國小', '牡丹國小'];
+        if (!mockState.uploadMaxPerStudent) mockState.uploadMaxPerStudent = 3;
+        if (!mockState.uploadFolderName) mockState.uploadFolderName = 'AI燈光畫作品';
+        if (!mockState.uploadDailyPerDevice) mockState.uploadDailyPerDevice = 10;
+        if (mockState.uploadFolderUrl === undefined) mockState.uploadFolderUrl = 'https://drive.google.com/drive/folders/mock-upload-folder';
 
         switch (action) {
           case 'admin.login':
@@ -448,10 +685,14 @@ var ApiClient = {
             break;
 
           case 'admin.setConfig':
+            var prevFolderName = mockState.uploadFolderName;
             for (var k in payload) {
               if (k !== 'action' && k !== 'adminPassword' && mockState[k] !== undefined) {
                 mockState[k] = payload[k];
               }
+            }
+            if (payload.uploadFolderName !== undefined && payload.uploadFolderName !== prevFolderName) {
+              mockState.uploadFolderUrl = null;
             }
             sessionStorage.setItem('ai_mock_admin_state', JSON.stringify(mockState));
             resolve({ ok: true, data: mockState });
@@ -533,6 +774,24 @@ var ApiClient = {
                 failure: 3,
                 blocked: 2,
                 costEstimate: mockState.costPerImageUsd !== null ? 1.26 : null
+              }
+            });
+            break;
+
+          case 'admin.uploads':
+            var uLimit = Math.min(200, Math.max(1, parseInt(payload.limit || 100, 10) || 100));
+            var allRecs = self._mockUploadStore.records || [];
+            var counts = {};
+            for (var ri = 0; ri < allRecs.length; ri++) {
+              var schName = allRecs[ri].school;
+              if (schName) counts[schName] = (counts[schName] || 0) + 1;
+            }
+            resolve({
+              ok: true,
+              data: {
+                items: allRecs.slice(0, uLimit),
+                countsBySchool: counts,
+                folderUrl: mockState.uploadFolderUrl || null
               }
             });
             break;

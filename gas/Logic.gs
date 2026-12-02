@@ -93,7 +93,14 @@ var ERROR_MESSAGES = {
   BAD_REQUEST: '好像少了什麼，檢查一下再送出',
   PROVIDER_ERROR: 'AI 暫時忙不過來，稍後再試',
   ADMIN_AUTH: '（老師端）密碼錯誤',
-  ADMIN_LOCKED: '（老師端）錯誤次數過多，請 10 分鐘後再試'
+  ADMIN_LOCKED: '（老師端）錯誤次數過多，請 10 分鐘後再試',
+  UPLOAD_CLOSED: '老師還沒開放上傳作品喔！',
+  UPLOAD_LIMIT: '你已經上傳 {n} 張了，如果想換一張，請找老師幫忙刪掉一張',
+  BAD_NAME: '姓名只能用中文、英文或數字，不能有空白或符號喔',
+  BAD_SCHOOL: '請從選單選擇你的學校',
+  IMAGE_EXPIRED: '找不到這張圖的生成紀錄（可能超過 6 小時了），請重新畫一張再上傳',
+  DUPLICATE_UPLOAD: '這張圖已經上傳過囉！',
+  UPLOAD_DEVICE_LIMIT: '這台裝置今天上傳太多次了，請找老師幫忙'
 };
 
 /**
@@ -1017,6 +1024,176 @@ function buildExpandPromptInstruction(keywords, level, styleLabel) {
   ].join('\n');
 }
 
+/**
+ * 正規化與驗證學生上傳姓名（亦用於驗證學校名稱）
+ * 規則：NFC 正規化、去除所有空白、把 ‧ • ・ ･ 統一成 ·；
+ * 只允許 Unicode 字母/標記/數字與 · -（/^[\p{L}\p{M}\p{N}·-]+$/u）；
+ * 長度 1–20；含底線或其他字元回傳 null。原住民族名含「·」可通過。
+ * @param {string} str
+ * @returns {string|null}
+ */
+function normalizeUploadName(str) {
+  if (typeof str !== 'string') {
+    return null;
+  }
+  var normalized = (typeof str.normalize === 'function') ? str.normalize('NFC') : str;
+  // 去除所有空白（含半形、全形與換行等）
+  normalized = normalized.replace(/[\s\u3000]+/g, '');
+  // 統一各種中點符號為 U+00B7 (·)
+  normalized = normalized.replace(/[‧•・･]/g, '·');
+
+  var chars = Array.from(normalized);
+  if (chars.length < 1 || chars.length > 20) {
+    return null;
+  }
+  if (!/^[\p{L}\p{M}\p{N}·-]+$/u.test(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+/**
+ * 驗證學校名稱是否完全等於學校清單中某一項
+ * @param {string} school
+ * @param {Array<string>} schoolList
+ * @returns {boolean}
+ */
+function validateUploadSchool(school, schoolList) {
+  if (typeof school !== 'string' || school === '' || !Array.isArray(schoolList)) {
+    return false;
+  }
+  for (var i = 0; i < schoolList.length; i++) {
+    if (schoolList[i] === school) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 將允許的圖片 MIME 轉為副檔名
+ * @param {string} mime
+ * @returns {string|null}
+ */
+function mimeToExt(mime) {
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/jpeg') return 'jpg';
+  if (mime === 'image/webp') return 'webp';
+  return null;
+}
+
+/**
+ * 驗證上傳圖片的 base64 字元集、魔術字元與估算大小（≤ 10MB）
+ * @param {string} base64
+ * @param {string} mime
+ * @returns {{valid: boolean, code?: string}}
+ */
+function validateUploadImage(base64, mime) {
+  var ext = mimeToExt(mime);
+  if (!ext) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+  if (typeof base64 !== 'string' || base64.length < 8) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+  // 嚴格 base64 字元集檢查（不可含 data URI 前綴、空白或非法符號）
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+
+  // 魔術字元需與 mime 相符
+  if (mime === 'image/png' && base64.indexOf('iVBORw0KGg') !== 0) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+  if (mime === 'image/jpeg' && base64.indexOf('/9j/') !== 0) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+  if (mime === 'image/webp' && base64.indexOf('UklGR') !== 0) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+
+  // 解碼後大小估算 ≤ 10MB
+  var padding = 0;
+  if (base64.slice(-2) === '==') {
+    padding = 2;
+  } else if (base64.slice(-1) === '=') {
+    padding = 1;
+  }
+  var estimatedBytes = Math.floor((base64.length * 3) / 4) - padding;
+  var maxBytes = 10 * 1024 * 1024;
+  if (estimatedBytes <= 0 || estimatedBytes > maxBytes) {
+    return { valid: false, code: 'BAD_REQUEST' };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * 組合作品上傳檔名：學校_學生姓名_序號.副檔名
+ * @param {string} school
+ * @param {string} name
+ * @param {number} seq
+ * @param {string} ext
+ * @returns {string}
+ */
+function buildUploadFileName(school, name, seq, ext) {
+  return String(school) + '_' + String(name) + '_' + String(seq) + '.' + String(ext);
+}
+
+/**
+ * 跳脫正則表達式特殊字元
+ * @param {string} str
+ * @returns {string}
+ */
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 從既有檔名清單精確找出該學生已使用序號，並回傳最小未用序號
+ * 僅比對 `${school}_${name}_(\d+)\.(png|jpg|webp)`，避免相似姓名誤算
+ * @param {Array<string>} existingFileNames
+ * @param {string} school
+ * @param {string} name
+ * @param {number} max
+ * @returns {{seq: number|null, used: Array<number>}}
+ */
+function nextUploadSeq(existingFileNames, school, name, max) {
+  var limit = (typeof max === 'number' && Number.isInteger(max) && max >= 1) ? max : 3;
+  var files = Array.isArray(existingFileNames) ? existingFileNames : [];
+  var pattern = new RegExp('^' + escapeRegExp(school) + '_' + escapeRegExp(name) + '_(\\d+)\\.(png|jpg|webp)$');
+
+  var usedMap = {};
+  var used = [];
+  for (var i = 0; i < files.length; i++) {
+    var fname = files[i];
+    if (typeof fname !== 'string') continue;
+    var m = pattern.exec(fname);
+    if (!m) continue;
+    var num = parseInt(m[1], 10);
+    if (Number.isFinite(num) && num >= 1 && !usedMap[num]) {
+      usedMap[num] = true;
+      used.push(num);
+    }
+  }
+
+  used.sort(function(a, b) { return a - b; });
+
+  if (used.length >= limit) {
+    return { seq: null, used: used };
+  }
+
+  var nextSeq = null;
+  for (var s = 1; s <= limit; s++) {
+    if (!usedMap[s]) {
+      nextSeq = s;
+      break;
+    }
+  }
+
+  return { seq: nextSeq, used: used };
+}
+
 var Logic = {
   STYLES: STYLES,
   MODEL_CATALOG: MODEL_CATALOG,
@@ -1039,6 +1216,12 @@ var Logic = {
   dateKeyTaipei: dateKeyTaipei,
   hashPassword: hashPassword,
   safeEqual: safeEqual,
-  verifyPassword: verifyPassword
+  verifyPassword: verifyPassword,
+  normalizeUploadName: normalizeUploadName,
+  validateUploadSchool: validateUploadSchool,
+  mimeToExt: mimeToExt,
+  validateUploadImage: validateUploadImage,
+  buildUploadFileName: buildUploadFileName,
+  nextUploadSeq: nextUploadSeq
 };
 

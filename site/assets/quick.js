@@ -23,7 +23,10 @@ document.addEventListener('DOMContentLoaded', function() {
     statusTimer: null,
     sessionGallery: [],
     currentArtwork: null,
-    isTablet: ImageHelper.isTabletOrMobile()
+    isTablet: ImageHelper.isTabletOrMobile(),
+    uploadConfig: { enabled: false, schools: [], maxPerStudent: 3 },
+    uploading: false,
+    uploadInfoTimer: null
   };
 
   // DOM 引用
@@ -94,6 +97,15 @@ document.addEventListener('DOMContentLoaded', function() {
   var quickDownloadBtn = document.getElementById('quickDownloadBtn');
   var quickRestartBtn = document.getElementById('quickRestartBtn');
   var quickSavePhotoHint = document.getElementById('quickSavePhotoHint');
+  var quickUploadToggleBtn = document.getElementById('quickUploadToggleBtn');
+  var quickUploadWorkPanel = document.getElementById('quickUploadWorkPanel');
+  var quickUploadSchoolSelect = document.getElementById('quickUploadSchoolSelect');
+  var quickUploadNameInput = document.getElementById('quickUploadNameInput');
+  var quickUploadQuotaHint = document.getElementById('quickUploadQuotaHint');
+  var quickUploadConfirmBtn = document.getElementById('quickUploadConfirmBtn');
+  var quickUploadCancelBtn = document.getElementById('quickUploadCancelBtn');
+  var quickUploadResultMsg = document.getElementById('quickUploadResultMsg');
+  var quickUploadFooterNotice = document.getElementById('quickUploadFooterNotice');
   var quickGalleryStrip = document.getElementById('quickGalleryStrip');
 
   if (siteTitle) siteTitle.textContent = (CONFIG.SITE_NAME ? CONFIG.SITE_NAME + ' — 快速生圖' : 'AI 快速生圖室');
@@ -592,8 +604,289 @@ document.addEventListener('DOMContentLoaded', function() {
         switchMode('text');
       }
 
+      applyUploadConfig(data.upload);
       updateSummaryBar();
       refreshActionButtons();
+    });
+  }
+
+  // =========================================================
+  // 學生上傳作品給老師（教案「AI燈光畫」）
+  // =========================================================
+  function loadSavedUploader() {
+    try {
+      var raw = localStorage.getItem('ai_portal_uploader');
+      if (!raw) return { school: '', studentName: '' };
+      var parsed = JSON.parse(raw);
+      return {
+        school: (parsed && typeof parsed.school === 'string') ? parsed.school : '',
+        studentName: (parsed && typeof parsed.studentName === 'string') ? parsed.studentName : ''
+      };
+    } catch (e) {
+      return { school: '', studentName: '' };
+    }
+  }
+
+  function saveUploaderInfo(school, studentName) {
+    try {
+      localStorage.setItem('ai_portal_uploader', JSON.stringify({
+        school: school || '',
+        studentName: studentName || ''
+      }));
+    } catch (e) {
+      // 忽略無痕或儲存空間受限錯誤
+    }
+  }
+
+  function setUploadResultMessage(type, text) {
+    if (!quickUploadResultMsg) return;
+    if (!text) {
+      quickUploadResultMsg.textContent = '';
+      quickUploadResultMsg.style.display = 'none';
+      quickUploadResultMsg.className = 'upload-result-msg';
+      return;
+    }
+    quickUploadResultMsg.textContent = text;
+    quickUploadResultMsg.className = 'upload-result-msg ' + (type === 'success' ? 'success' : 'error');
+    quickUploadResultMsg.style.display = 'block';
+  }
+
+  function syncUploadButtonForCurrentArtwork() {
+    if (!quickUploadToggleBtn) return;
+    if (!state.uploadConfig.enabled) {
+      quickUploadToggleBtn.style.display = 'none';
+      if (quickUploadWorkPanel) quickUploadWorkPanel.style.display = 'none';
+      return;
+    }
+    quickUploadToggleBtn.style.display = 'inline-flex';
+    var art = state.currentArtwork;
+    if (art && art.uploaded) {
+      quickUploadToggleBtn.textContent = '已上傳 ✓';
+      quickUploadToggleBtn.disabled = true;
+      quickUploadToggleBtn.classList.add('uploaded');
+    } else {
+      quickUploadToggleBtn.textContent = '上傳給老師';
+      quickUploadToggleBtn.disabled = false;
+      quickUploadToggleBtn.classList.remove('uploaded');
+    }
+  }
+
+  function resetUploadPanelForArtwork(art) {
+    state.uploading = false;
+    if (quickUploadConfirmBtn) {
+      quickUploadConfirmBtn.disabled = false;
+      quickUploadConfirmBtn.textContent = '確認上傳';
+    }
+    if (art && art.uploaded) {
+      setUploadResultMessage('success', '已上傳！檔名：' + (art.uploadedFileName || ''));
+    } else {
+      setUploadResultMessage('', '');
+      if (quickUploadWorkPanel) quickUploadWorkPanel.style.display = 'none';
+    }
+    syncUploadButtonForCurrentArtwork();
+  }
+
+  function populateUploadSchools(schools) {
+    if (!quickUploadSchoolSelect) return;
+    var prevVal = quickUploadSchoolSelect.value;
+    var saved = loadSavedUploader();
+    var targetVal = prevVal || saved.school || '';
+    var list = Array.isArray(schools) ? schools : [];
+
+    var existing = [];
+    for (var i = 1; i < quickUploadSchoolSelect.options.length; i++) {
+      existing.push(quickUploadSchoolSelect.options[i].value);
+    }
+    var same = (existing.length === list.length) && existing.every(function(v, idx) { return v === list[idx]; });
+    if (!same) {
+      quickUploadSchoolSelect.innerHTML = '';
+      var placeholderOpt = document.createElement('option');
+      placeholderOpt.value = '';
+      placeholderOpt.textContent = list.length > 0 ? '請選擇學校' : '老師尚未設定學校清單';
+      quickUploadSchoolSelect.appendChild(placeholderOpt);
+
+      list.forEach(function(sch) {
+        var opt = document.createElement('option');
+        opt.value = sch;
+        opt.textContent = sch;
+        quickUploadSchoolSelect.appendChild(opt);
+      });
+    }
+
+    if (targetVal && list.indexOf(targetVal) !== -1) {
+      quickUploadSchoolSelect.value = targetVal;
+    }
+    if (quickUploadNameInput && !quickUploadNameInput.value && saved.studentName) {
+      quickUploadNameInput.value = saved.studentName;
+    }
+  }
+
+  function applyUploadConfig(uploadData) {
+    var enabled = Boolean(uploadData && uploadData.enabled === true);
+    var schools = (uploadData && Array.isArray(uploadData.schools)) ? uploadData.schools : [];
+    var maxPerStudent = (uploadData && uploadData.maxPerStudent) ? uploadData.maxPerStudent : 3;
+
+    state.uploadConfig = {
+      enabled: enabled,
+      schools: schools,
+      maxPerStudent: maxPerStudent
+    };
+
+    if (quickUploadFooterNotice) {
+      quickUploadFooterNotice.style.display = enabled ? 'block' : 'none';
+    }
+    if (enabled) {
+      populateUploadSchools(schools);
+    }
+    syncUploadButtonForCurrentArtwork();
+  }
+
+  function fetchUploadInfoIfReady() {
+    if (!state.uploadConfig.enabled || !quickUploadSchoolSelect || !quickUploadNameInput || !quickUploadQuotaHint) return;
+    var school = quickUploadSchoolSelect.value || '';
+    var studentName = (quickUploadNameInput.value || '').trim();
+    if (!school || !studentName) {
+      quickUploadQuotaHint.style.display = 'none';
+      quickUploadQuotaHint.textContent = '';
+      return;
+    }
+    var classCode = '';
+    try { classCode = localStorage.getItem('ai_portal_class_code') || ''; } catch (e) {}
+
+    ApiClient.uploadInfo({
+      classCode: classCode,
+      school: school,
+      studentName: studentName
+    }).then(function(res) {
+      if (!res.ok) {
+        if (res.code === 'BAD_NAME' || res.code === 'BAD_SCHOOL') {
+          quickUploadQuotaHint.textContent = res.message || '';
+          quickUploadQuotaHint.style.display = 'block';
+        }
+        return;
+      }
+      var usedLen = (res.data && Array.isArray(res.data.used)) ? res.data.used.length : 0;
+      var maxCount = (res.data && res.data.max) ? res.data.max : state.uploadConfig.maxPerStudent;
+      var isFull = usedLen >= maxCount;
+      quickUploadQuotaHint.textContent = '你已上傳 ' + usedLen + '/' + maxCount + ' 張' +
+        (isFull ? '，已經傳滿了。想換一張的話，請找老師幫忙刪掉一張' : '');
+      quickUploadQuotaHint.style.display = 'block';
+      // 已傳滿就先停用確認按鈕；換成其他姓名後再恢復（不影響「已上傳 ✓」狀態）
+      if (quickUploadConfirmBtn) {
+        if (isFull && !quickUploadConfirmBtn.disabled) {
+          quickUploadConfirmBtn.disabled = true;
+          quickUploadConfirmBtn.textContent = '已傳滿';
+        } else if (!isFull && quickUploadConfirmBtn.textContent === '已傳滿') {
+          quickUploadConfirmBtn.disabled = false;
+          quickUploadConfirmBtn.textContent = '確認上傳';
+        }
+      }
+    });
+  }
+
+  function scheduleUploadInfoFetch() {
+    if (state.uploadInfoTimer) clearTimeout(state.uploadInfoTimer);
+    state.uploadInfoTimer = setTimeout(fetchUploadInfoIfReady, 600);
+  }
+
+  if (quickUploadSchoolSelect) {
+    quickUploadSchoolSelect.addEventListener('change', function() {
+      saveUploaderInfo(quickUploadSchoolSelect.value, quickUploadNameInput ? quickUploadNameInput.value.trim() : '');
+      fetchUploadInfoIfReady();
+    });
+  }
+
+  if (quickUploadNameInput) {
+    quickUploadNameInput.addEventListener('input', function() {
+      saveUploaderInfo(quickUploadSchoolSelect ? quickUploadSchoolSelect.value : '', quickUploadNameInput.value.trim());
+      scheduleUploadInfoFetch();
+    });
+  }
+
+  if (quickUploadToggleBtn) {
+    quickUploadToggleBtn.addEventListener('click', function() {
+      if (!state.uploadConfig.enabled || !state.currentArtwork || state.currentArtwork.uploaded) return;
+      if (!quickUploadWorkPanel) return;
+      var isOpen = quickUploadWorkPanel.style.display !== 'none';
+      if (isOpen) {
+        quickUploadWorkPanel.style.display = 'none';
+      } else {
+        setUploadResultMessage('', '');
+        populateUploadSchools(state.uploadConfig.schools);
+        quickUploadWorkPanel.style.display = 'flex';
+        fetchUploadInfoIfReady();
+      }
+    });
+  }
+
+  if (quickUploadCancelBtn) {
+    quickUploadCancelBtn.addEventListener('click', function() {
+      if (quickUploadWorkPanel) quickUploadWorkPanel.style.display = 'none';
+    });
+  }
+
+  if (quickUploadConfirmBtn) {
+    quickUploadConfirmBtn.addEventListener('click', function() {
+      if (state.uploading) return;
+      var art = state.currentArtwork;
+      if (!art || !art.rawBase64) {
+        setUploadResultMessage('error', '找不到要上傳的圖片，請重新畫一張再試試看');
+        return;
+      }
+      if (art.uploaded) return;
+
+      var school = quickUploadSchoolSelect ? quickUploadSchoolSelect.value : '';
+      var studentName = quickUploadNameInput ? quickUploadNameInput.value.trim() : '';
+      if (!school) {
+        setUploadResultMessage('error', '請從選單選擇你的學校');
+        return;
+      }
+      if (!studentName) {
+        setUploadResultMessage('error', '請輸入你的姓名喔');
+        return;
+      }
+
+      saveUploaderInfo(school, studentName);
+      state.uploading = true;
+      quickUploadConfirmBtn.disabled = true;
+      quickUploadConfirmBtn.textContent = '上傳中…';
+      setUploadResultMessage('', '');
+
+      var classCode = '';
+      try { classCode = localStorage.getItem('ai_portal_class_code') || ''; } catch (e) {}
+
+      // 一律上傳原始生成圖（rawBase64），絕不加浮水印
+      ApiClient.submitWork({
+        classCode: classCode,
+        school: school,
+        studentName: studentName,
+        image: art.rawBase64,
+        mime: art.mime || 'image/png',
+        prompt: art.prompt || ''
+      }).then(function(res) {
+        state.uploading = false;
+        if (!res.ok) {
+          quickUploadConfirmBtn.disabled = false;
+          quickUploadConfirmBtn.textContent = '確認上傳';
+          setUploadResultMessage('error', res.message || '上傳失敗，請稍後再試');
+          return;
+        }
+
+        art.uploaded = true;
+        art.uploadedFileName = res.data.fileName || '';
+        quickUploadConfirmBtn.disabled = true;
+        quickUploadConfirmBtn.textContent = '已上傳 ✓';
+
+        var remainText = (res.data && res.data.remaining !== undefined) ? res.data.remaining : 0;
+        var maxNum = (res.data && res.data.max) ? res.data.max : state.uploadConfig.maxPerStudent;
+        var usedNum = Math.max(0, maxNum - remainText);
+        if (quickUploadQuotaHint) {
+          quickUploadQuotaHint.textContent = '你已上傳 ' + usedNum + '/' + maxNum + ' 張';
+          quickUploadQuotaHint.style.display = 'block';
+        }
+        setUploadResultMessage('success', '已上傳！檔名：' + art.uploadedFileName + '（還可以再傳 ' + remainText + ' 張）');
+        syncUploadButtonForCurrentArtwork();
+      });
     });
   }
 
@@ -679,6 +972,7 @@ document.addEventListener('DOMContentLoaded', function() {
         state.currentArtwork = art;
         quickArtworkImage.src = art.src;
         if (quickArtworkLabel) quickArtworkLabel.textContent = formatArtworkLabel(art);
+        resetUploadPanelForArtwork(art);
         if (quickStageEmpty) quickStageEmpty.style.display = 'none';
         if (quickResultBox) quickResultBox.style.display = 'block';
       });
@@ -776,16 +1070,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
       state.currentArtwork = {
         src: fullImgSrc,
+        rawBase64: imgData.image,
         mime: imgData.mime || 'image/png',
         style: reqPayload.style || state.selectedStyle,
         model: imgData.model || reqPayload.modelId || state.selectedModel,
-        prompt: reqPayload.prompt
+        prompt: reqPayload.prompt,
+        uploaded: false,
+        uploadedFileName: ''
       };
 
       quickArtworkImage.src = fullImgSrc;
       if (quickArtworkLabel) {
         quickArtworkLabel.textContent = formatArtworkLabel(state.currentArtwork);
       }
+      resetUploadPanelForArtwork(state.currentArtwork);
       if (quickStageEmpty) quickStageEmpty.style.display = 'none';
       if (quickResultBox) quickResultBox.style.display = 'block';
 

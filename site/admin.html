@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261202a">
+  <link rel="stylesheet" href="assets/style.css?v=20261202b">
 </head>
 <body>
   <!-- 測試模式黃色便利貼 -->
@@ -209,13 +209,82 @@
         </div>
       </div>
 
+      <!-- 區塊 4-2: 作品收件（上傳給老師） -->
+      <div class="card" id="uploadWorkCard">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <h3 class="card-title" style="margin-bottom:0;">作品收件（上傳給老師）</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a id="uploadFolderLink" class="btn-secondary" href="#" target="_blank" rel="noopener" style="display:none;font-size:14px;padding:6px 14px;">開啟收件資料夾</a>
+            <button id="refreshUploadsBtn" class="btn-secondary" style="font-size:14px;padding:6px 14px;" type="button">重新整理</button>
+          </div>
+        </div>
+        <p style="font-size:13px;color:var(--ink-2);margin-bottom:14px;">開啟後，學生可在作品結果頁點擊「上傳給老師」，將未加浮水印的原圖存進老師的 Google 雲端硬碟。</p>
+
+        <div class="admin-field-grid">
+          <div class="helper-field" style="display:flex;flex-direction:column;justify-content:center;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:0;">
+              <input type="checkbox" id="inputUploadEnabled" style="width:20px;height:20px;">
+              <span>開放學生上傳作品給老師</span>
+            </label>
+          </div>
+          <div class="helper-field">
+            <label for="inputUploadFolderName">收件資料夾名稱（更改後將於下次上傳建立新資料夾）</label>
+            <input type="text" id="inputUploadFolderName" maxlength="40" placeholder="AI燈光畫作品">
+          </div>
+          <div class="helper-field">
+            <label for="inputUploadMaxPerStudent">每位學生上限 (張，1–10)</label>
+            <input type="number" id="inputUploadMaxPerStudent" min="1" max="10">
+          </div>
+          <div class="helper-field">
+            <label for="inputUploadDailyPerDevice">每台裝置每日上傳上限 (次，1–100)</label>
+            <input type="number" id="inputUploadDailyPerDevice" min="1" max="100">
+          </div>
+        </div>
+
+        <div class="helper-field" style="margin-bottom:14px;">
+          <label for="inputUploadSchools">學校清單（一行一間，最多 50 間，名稱不可含空白或底線）</label>
+          <textarea id="inputUploadSchools" rows="4" placeholder="車城國小&#10;恆春國小&#10;牡丹國小"></textarea>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+          <button id="saveUploadConfigBtn" class="action-btn" style="width:auto;padding:8px 24px;" type="button">儲存收件設定</button>
+          <span id="saveUploadConfigMsg" style="font-size:14px;display:none;"></span>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:14px;">
+          <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:4px;">各校收件統計</div>
+          <div id="uploadCountsBySchool" class="upload-school-counts">
+            <span style="font-size:13px;color:var(--ink-2);">尚無上傳作品</span>
+          </div>
+        </div>
+
+        <div class="table-responsive" style="margin-top:14px;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>時間</th>
+                <th>學校</th>
+                <th>姓名</th>
+                <th>序號</th>
+                <th>檔名連結</th>
+              </tr>
+            </thead>
+            <tbody id="uploadsTableBody">
+              <tr>
+                <td colspan="5" style="text-align:center;color:var(--ink-2);">載入上傳紀錄中…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- 區塊 5: 最近生圖紀錄表 -->
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
           <h3 class="card-title" style="margin-bottom:0;">最近生圖紀錄（前 50 筆）</h3>
           <button id="refreshLogsBtn" class="btn-secondary" style="font-size:14px;padding:6px 14px;" type="button">手動重新整理</button>
         </div>
-        <p style="font-size:13px;color:var(--ink-2);margin-bottom:12px;">系統每 15 秒自動刷新。為保護學生隱私，本系統絕不保存任何照片。</p>
+        <p style="font-size:13px;color:var(--ink-2);margin-bottom:12px;">系統每 15 秒自動刷新。一般生圖不自動存圖；僅在開放作品收件且學生主動按「上傳給老師」時存入老師私人雲端硬碟。</p>
         <div class="table-responsive">
           <table class="admin-table">
             <thead>
@@ -247,8 +316,8 @@
     AI 創意生圖入口網站 • 教師私有管理控制台
   </footer>
 
-  <script src="assets/config.js?v=20261202a"></script>
-  <script src="assets/api.js?v=20261202a"></script>
-  <script src="assets/admin.js?v=20261202a"></script>
+  <script src="assets/config.js?v=20261202b"></script>
+  <script src="assets/api.js?v=20261202b"></script>
+  <script src="assets/admin.js?v=20261202b"></script>
 </body>
 </html>

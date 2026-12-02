@@ -78,6 +78,11 @@ function doGet(e) {
           mode: {
             text: true,
             photo: config.allowPhoto
+          },
+          upload: {
+            enabled: Boolean(config.uploadEnabled),
+            schools: Array.isArray(config.uploadSchools) ? config.uploadSchools : [],
+            maxPerStudent: config.uploadMaxPerStudent
           }
         }
       });
@@ -147,6 +152,16 @@ function doPost(e) {
   // 學生端關鍵字一鍵生成範例提示詞 (action === 'expandPrompt')
   if (action === 'expandPrompt') {
     return handleExpandPrompt(body, startTime);
+  }
+
+  // 學生端查詢作品上傳狀態 (action === 'uploadInfo')
+  if (action === 'uploadInfo') {
+    return handleUploadInfo(body);
+  }
+
+  // 學生端上傳作品給老師 (action === 'submitWork')
+  if (action === 'submitWork') {
+    return handleSubmitWork(body);
   }
 
   return createJsonResponse({
@@ -311,6 +326,14 @@ function handleGenerate(body, startTime) {
     // 步驟 8: 判斷生成結果
     if (parseRes && parseRes.ok && parseRes.image) {
       resultCode = 'SUCCESS';
+
+      // 記錄生成圖片指紋至 ScriptCache（TTL 6 小時 = 21600 秒，供後續作品上傳驗證用；此動作不需持有鎖）
+      try {
+        var genImgHex = computeSha256Hex(parseRes.image);
+        CacheService.getScriptCache().put('genimg_' + genImgHex, '1', 21600);
+      } catch (fpErr) {
+        console.warn('record generated image fingerprint failed: ' + fpErr.message);
+      }
 
       var latestState = Store.getState(body.deviceId, dateKey);
       var devRemain = Math.max(0, config.dailyLimitPerDevice - latestState.deviceDailyCount);
@@ -672,6 +695,323 @@ function handleExpandPrompt(body, startTime) {
         model: usedModel || config.promptHelperModel || 'gemini-3.5-flash-lite'
       }, config.logSheetId);
     }
+  }
+}
+
+
+/**
+ * 計算字串的 SHA-256 十六進位摘要（小寫 64 字元）
+ * @param {string} str
+ * @returns {string}
+ */
+function computeSha256Hex(str) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(str), Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < digest.length; i++) {
+    var b = digest[i];
+    if (b < 0) b += 256;
+    var bh = b.toString(16);
+    if (bh.length === 1) bh = '0' + bh;
+    hex += bh;
+  }
+  return hex;
+}
+
+/**
+ * 作品上傳共通檢查（uploadInfo 與 submitWork 共用）
+ * 檢查順序：UPLOAD_ENABLED → 通行碼 → 被封鎖裝置 → deviceId 格式 → 學校 → 姓名
+ * @param {Object} body
+ * @param {Object} config
+ * @returns {{ok: boolean, code?: string, message?: string, school?: string, studentName?: string, deviceId?: string}}
+ */
+function validateUploadCommon(body, config) {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+  }
+
+  // 1. 檢查是否開放上傳
+  if (config.uploadEnabled !== true) {
+    return { ok: false, code: 'UPLOAD_CLOSED', message: Logic.ERROR_MESSAGES.UPLOAD_CLOSED };
+  }
+
+  // 2. 通行碼檢查（沿用 generate 邏輯）
+  var configuredClassCode = (config.classCode !== undefined && config.classCode !== null ? config.classCode : '').toString().trim();
+  if (configuredClassCode !== '') {
+    var inputCode = (body.classCode !== undefined && body.classCode !== null ? body.classCode : '').toString().trim();
+    if (inputCode !== configuredClassCode) {
+      return { ok: false, code: 'BAD_CODE', message: Logic.ERROR_MESSAGES.BAD_CODE };
+    }
+  }
+
+  // 3. 檢查被封鎖裝置（以及 deviceId 基本格式）
+  var devId = (body.deviceId !== undefined && body.deviceId !== null) ? String(body.deviceId) : '';
+  var devShort = devId.substring(0, 8);
+  if (devShort && (config.blockedDevices || []).indexOf(devShort) !== -1) {
+    return { ok: false, code: 'DEVICE_BLOCKED', message: Logic.ERROR_MESSAGES.DEVICE_BLOCKED };
+  }
+  if (!devId || !/^[A-Za-z0-9-]{8,64}$/.test(devId)) {
+    return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+  }
+
+  // 4. 學校驗證
+  if (!Logic.validateUploadSchool(body.school, config.uploadSchools)) {
+    return { ok: false, code: 'BAD_SCHOOL', message: Logic.ERROR_MESSAGES.BAD_SCHOOL };
+  }
+
+  // 5. 姓名正規化與驗證
+  var normalizedName = Logic.normalizeUploadName(body.studentName);
+  if (!normalizedName) {
+    return { ok: false, code: 'BAD_NAME', message: Logic.ERROR_MESSAGES.BAD_NAME };
+  }
+
+  return {
+    ok: true,
+    school: body.school,
+    studentName: normalizedName,
+    deviceId: devId
+  };
+}
+
+/**
+ * 學生端查詢自己已上傳幾張作品 (action === 'uploadInfo')
+ * 不會主動建立新資料夾
+ * @param {Object} body
+ */
+function handleUploadInfo(body) {
+  try {
+    var config = Store.getConfig();
+    var check = validateUploadCommon(body, config);
+    if (!check.ok) {
+      return createJsonResponse({
+        ok: false,
+        code: check.code,
+        message: check.message
+      });
+    }
+
+    var existingNames = [];
+    if (config.uploadFolderId && typeof DriveApp !== 'undefined') {
+      try {
+        var rootFolder = DriveApp.getFolderById(config.uploadFolderId);
+        if (rootFolder && (typeof rootFolder.isTrashed !== 'function' || !rootFolder.isTrashed())) {
+          var schoolFolder = Store.findSchoolFolder(rootFolder, check.school);
+          if (schoolFolder) {
+            existingNames = Store.listActiveFileNamesInFolder(
+              schoolFolder,
+              check.school + '_' + check.studentName + '_'
+            );
+          }
+        }
+      } catch (driveErr) {
+        console.warn('uploadInfo drive lookup failed: ' + driveErr.message);
+      }
+    }
+
+    var seqInfo = Logic.nextUploadSeq(existingNames, check.school, check.studentName, config.uploadMaxPerStudent);
+    var remaining = Math.max(0, config.uploadMaxPerStudent - seqInfo.used.length);
+
+    return createJsonResponse({
+      ok: true,
+      data: {
+        used: seqInfo.used,
+        remaining: remaining,
+        max: config.uploadMaxPerStudent
+      }
+    });
+  } catch (err) {
+    console.error('uploadInfo exception: ' + err.stack);
+    return createJsonResponse({
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      message: Logic.ERROR_MESSAGES.PROVIDER_ERROR
+    });
+  }
+}
+
+/**
+ * 學生端上傳作品給老師 (action === 'submitWork')
+ * 儲存原始生成圖（無浮水印）至老師的 Google 雲端硬碟收件資料夾
+ * @param {Object} body
+ */
+function handleSubmitWork(body) {
+  var lock = LockService.getScriptLock();
+  try {
+    var config = Store.getConfig();
+    var check = validateUploadCommon(body, config);
+    if (!check.ok) {
+      return createJsonResponse({
+        ok: false,
+        code: check.code,
+        message: check.message
+      });
+    }
+
+    // 選填 prompt 驗證（≤ 600 字）
+    var promptText = '';
+    if (body.prompt !== undefined && body.prompt !== null) {
+      if (typeof body.prompt !== 'string' || body.prompt.length > 600) {
+        return createJsonResponse({
+          ok: false,
+          code: 'BAD_REQUEST',
+          message: Logic.ERROR_MESSAGES.BAD_REQUEST
+        });
+      }
+      promptText = body.prompt;
+    }
+
+    // 圖片格式、魔術字元與大小驗證
+    var imgVal = Logic.validateUploadImage(body.image, body.mime);
+    if (!imgVal.valid) {
+      return createJsonResponse({
+        ok: false,
+        code: imgVal.code || 'BAD_REQUEST',
+        message: Logic.ERROR_MESSAGES.BAD_REQUEST
+      });
+    }
+
+    var imgHex = computeSha256Hex(body.image);
+    var cache = CacheService.getScriptCache();
+
+    // 必須是本系統於 6 小時內生成的圖片
+    if (!cache.get('genimg_' + imgHex)) {
+      return createJsonResponse({
+        ok: false,
+        code: 'IMAGE_EXPIRED',
+        message: Logic.ERROR_MESSAGES.IMAGE_EXPIRED
+      });
+    }
+
+    // 防止同一張圖重複上傳
+    if (cache.get('upimg_' + imgHex)) {
+      return createJsonResponse({
+        ok: false,
+        code: 'DUPLICATE_UPLOAD',
+        message: Logic.ERROR_MESSAGES.DUPLICATE_UPLOAD
+      });
+    }
+
+    var dateKey = Logic.dateKeyTaipei(new Date(), function(d) {
+      return Utilities.formatDate(d, 'Asia/Taipei', 'yyyyMMdd');
+    });
+
+    // 每台裝置每日上傳次數檢查
+    var devUploadCount = Store.getUploadDeviceDailyCount(check.deviceId, dateKey);
+    if (devUploadCount >= config.uploadDailyPerDevice) {
+      return createJsonResponse({
+        ok: false,
+        code: 'UPLOAD_DEVICE_LIMIT',
+        message: Logic.ERROR_MESSAGES.UPLOAD_DEVICE_LIMIT
+      });
+    }
+
+    // 取得 ScriptLock，確保序號分配、建檔與上限檢查具原子性
+    if (!lock.tryLock(10000)) {
+      return createJsonResponse({
+        ok: false,
+        code: 'BUSY',
+        message: Logic.ERROR_MESSAGES.BUSY
+      });
+    }
+
+    var fileName = '';
+    var assignedSeq = null;
+    var remaining = 0;
+    var createdFileUrl = '';
+
+    try {
+      // 鎖內再次確認防並發重複上傳與裝置上限
+      if (cache.get('upimg_' + imgHex)) {
+        return createJsonResponse({
+          ok: false,
+          code: 'DUPLICATE_UPLOAD',
+          message: Logic.ERROR_MESSAGES.DUPLICATE_UPLOAD
+        });
+      }
+
+      var latestDevCount = Store.getUploadDeviceDailyCount(check.deviceId, dateKey);
+      if (latestDevCount >= config.uploadDailyPerDevice) {
+        return createJsonResponse({
+          ok: false,
+          code: 'UPLOAD_DEVICE_LIMIT',
+          message: Logic.ERROR_MESSAGES.UPLOAD_DEVICE_LIMIT
+        });
+      }
+
+      var latestConfig = Store.getConfig();
+      var rootFolder = Store.getOrCreateUploadRoot(latestConfig);
+      var schoolFolder = Store.getOrCreateSchoolFolder(rootFolder, check.school);
+      var existingNames = Store.listActiveFileNamesInFolder(
+        schoolFolder,
+        check.school + '_' + check.studentName + '_'
+      );
+
+      var seqInfo = Logic.nextUploadSeq(
+        existingNames,
+        check.school,
+        check.studentName,
+        latestConfig.uploadMaxPerStudent
+      );
+
+      if (seqInfo.seq === null) {
+        return createJsonResponse({
+          ok: false,
+          code: 'UPLOAD_LIMIT',
+          message: Logic.ERROR_MESSAGES.UPLOAD_LIMIT.replace('{n}', String(latestConfig.uploadMaxPerStudent))
+        });
+      }
+
+      var ext = Logic.mimeToExt(body.mime);
+      assignedSeq = seqInfo.seq;
+      fileName = Logic.buildUploadFileName(check.school, check.studentName, assignedSeq, ext);
+
+      var blob = Utilities.newBlob(Utilities.base64Decode(body.image), body.mime, fileName);
+      var createdFile = schoolFolder.createFile(blob);
+      createdFileUrl = createdFile ? createdFile.getUrl() : '';
+
+      // 在鎖內立即記錄防重複快取（TTL 21600 秒），避免連點造成同一張圖上傳兩次
+      try {
+        cache.put('upimg_' + imgHex, fileName, 21600);
+      } catch (upCacheErr) {
+        console.warn('save upimg cache failed: ' + upCacheErr.message);
+      }
+
+      Store.saveUploadDeviceDailyCount(check.deviceId, dateKey, latestDevCount + 1);
+      remaining = Math.max(0, latestConfig.uploadMaxPerStudent - (seqInfo.used.length + 1));
+      config = latestConfig;
+    } finally {
+      lock.releaseLock();
+    }
+
+    // 釋放鎖後寫入上傳紀錄表
+    if (config && config.logSheetId) {
+      Store.logUpload({
+        timestamp: new Date().toISOString(),
+        school: check.school,
+        studentName: check.studentName,
+        seq: assignedSeq,
+        fileName: fileName,
+        deviceId: check.deviceId,
+        fileUrl: createdFileUrl,
+        prompt: promptText
+      }, config.logSheetId);
+    }
+
+    return createJsonResponse({
+      ok: true,
+      data: {
+        fileName: fileName,
+        seq: assignedSeq,
+        remaining: remaining,
+        max: config.uploadMaxPerStudent
+      }
+    });
+  } catch (err) {
+    console.error('submitWork exception: ' + err.stack);
+    return createJsonResponse({
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      message: Logic.ERROR_MESSAGES.PROVIDER_ERROR
+    });
   }
 }
 
