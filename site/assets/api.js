@@ -21,7 +21,8 @@ var ApiClient = {
     BAD_SCHOOL: '請從選單選擇你的學校',
     IMAGE_EXPIRED: '找不到這張圖的生成紀錄（可能超過 6 小時了），請重新畫一張再上傳',
     DUPLICATE_UPLOAD: '這張圖已經上傳過囉！',
-    UPLOAD_DEVICE_LIMIT: '這台裝置今天上傳太多次了，請找老師幫忙'
+    UPLOAD_DEVICE_LIMIT: '這台裝置今天上傳太多次了，請找老師幫忙',
+    UPLOAD_FAILED: '作品沒有傳成功，請舉手告訴老師'
   },
 
   STYLES: [

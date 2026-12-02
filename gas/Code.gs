@@ -1006,11 +1006,12 @@ function handleSubmitWork(body) {
       }
     });
   } catch (err) {
+    // 上傳失敗多半是雲端硬碟權限或資料夾問題，不是 AI 忙碌；詳細原因留在 Apps Script「執行項目」記錄
     console.error('submitWork exception: ' + err.stack);
     return createJsonResponse({
       ok: false,
-      code: 'PROVIDER_ERROR',
-      message: Logic.ERROR_MESSAGES.PROVIDER_ERROR
+      code: 'UPLOAD_FAILED',
+      message: Logic.ERROR_MESSAGES.UPLOAD_FAILED
     });
   }
 }

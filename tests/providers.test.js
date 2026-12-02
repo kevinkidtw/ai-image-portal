@@ -46,7 +46,7 @@ describe('Providers.gs 單元測試', () => {
       assert.strictEqual(body.contents[0].parts[0].text, options.prompt);
       assert.deepStrictEqual(body.generationConfig, {
         responseModalities: ['IMAGE'],
-        imageConfig: { imageSize: '1K' }
+        imageConfig: { aspectRatio: '1:1', imageSize: '1K' }
       });
 
       // 檢查 safetySettings

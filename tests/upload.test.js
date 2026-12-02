@@ -771,7 +771,7 @@ describe('作品收件：後端整合測試', () => {
 // 3. 前端靜態檢查
 // =========================================================================
 describe('作品收件：前端靜態檢查', () => {
-  test('index.html、quick.html 有上傳按鈕與面板；admin.html 有作品收件卡片；版本號皆更新為 20261202b', () => {
+  test('index.html、quick.html 有上傳按鈕與面板；admin.html 有作品收件卡片；版本號皆更新為 20261202c', () => {
     const indexHtml = fs.readFileSync(path.join(ROOT, 'site', 'index.html'), 'utf8');
     const quickHtml = fs.readFileSync(path.join(ROOT, 'site', 'quick.html'), 'utf8');
     const adminHtml = fs.readFileSync(path.join(ROOT, 'site', 'admin.html'), 'utf8');
@@ -790,7 +790,7 @@ describe('作品收件：前端靜態檢查', () => {
 
     for (const [name, html] of [['index.html', indexHtml], ['quick.html', quickHtml], ['admin.html', adminHtml]]) {
       assert.ok(!/\?v=20261202a/.test(html), name + ' 不可殘留舊版號 20261202a');
-      assert.ok(/\?v=20261202b/.test(html), name + ' 應更新為 ?v=20261202b');
+      assert.ok(/\?v=20261202c/.test(html), name + ' 應更新為 ?v=20261202c');
     }
   });
 

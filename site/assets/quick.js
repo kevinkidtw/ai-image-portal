@@ -144,10 +144,18 @@ document.addEventListener('DOMContentLoaded', function() {
     if (alertIcon) alertIcon.textContent = '';
     alertText.textContent = message;
     alertBox.style.display = 'flex';
-    alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // 浮動提示固定在畫面上方，不再捲動版面；一般提示 6 秒、錯誤 10 秒後自動收起，點一下也可關閉
+    if (alertTimer) clearTimeout(alertTimer);
+    alertTimer = setTimeout(hideAlert, type === 'danger' ? 10000 : 6000);
+  }
+
+  var alertTimer = null;
+  if (alertBox) {
+    alertBox.addEventListener('click', function() { hideAlert(); });
   }
 
   function hideAlert() {
+    if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
     if (alertBox) alertBox.style.display = 'none';
   }
 
@@ -1160,26 +1168,38 @@ document.addEventListener('DOMContentLoaded', function() {
 
   if (quickDownloadBtn) {
     quickDownloadBtn.addEventListener('click', function() {
-      if (!state.currentArtwork) return;
+      if (!state.currentArtwork || quickDownloadBtn.disabled) return;
       var filename = '我的AI畫作_' + Date.now() + '.png';
+      // 加浮水印與轉檔需要幾秒，先鎖住按鈕並顯示「準備中…」，避免學生以為沒反應而連按
+      var idleText = state.isTablet ? '儲存到照片' : '下載這張';
+      quickDownloadBtn.disabled = true;
+      quickDownloadBtn.textContent = '準備中…';
+      function restoreSaveBtn() {
+        quickDownloadBtn.disabled = false;
+        quickDownloadBtn.textContent = idleText;
+      }
       if (state.isTablet) {
         ImageHelper.saveToPhotosWithWatermark(state.currentArtwork.src, state.currentArtwork.mime, filename)
           .then(function(result) {
+            restoreSaveBtn();
             if (result && result.method === 'share') {
-              showAlert('warning', '已開啟系統選單，請點選「儲存影像」即可存進照片相簿！（右下角標有 AI 生成字樣）');
+              showAlert('warning', '完成！如果你點了「儲存影像」，作品已經存進照片相簿囉（右下角標有 AI 生成字樣）');
             } else if (result && result.method === 'fallback-download') {
               showAlert('warning', '作品已下載，也可長按上方作品圖片選「加入照片」儲存喔！');
             }
           })
           .catch(function(err) {
+            restoreSaveBtn();
             showAlert('danger', (err && err.message) ? err.message : '儲存圖片時發生錯誤，請長按圖片儲存');
           });
       } else {
         ImageHelper.downloadWithWatermark(state.currentArtwork.src, state.currentArtwork.mime, filename)
           .then(function() {
+            restoreSaveBtn();
             showAlert('warning', '作品已下載完成！右下角標有「AI 生成」字樣。');
           })
           .catch(function(err) {
+            restoreSaveBtn();
             showAlert('danger', (err && err.message) ? err.message : '下載圖片時發生錯誤');
           });
       }

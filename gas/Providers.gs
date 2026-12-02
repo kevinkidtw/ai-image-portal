@@ -42,7 +42,9 @@ function buildGeminiRequest(apiKey, model, options) {
     ],
     generationConfig: {
       responseModalities: ['IMAGE'],
+      // AI燈光畫要印成正方形幻燈片：一律指定 1:1（實測 Flash Lite 不指定時會依內容自選橫幅比例）
       imageConfig: {
+        aspectRatio: '1:1',
         imageSize: '1K'
       }
     },

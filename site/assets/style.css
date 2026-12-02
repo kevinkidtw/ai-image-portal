@@ -199,12 +199,21 @@ h1, h2, h3, h4, h5, h6, button, input, select, textarea {
 .alert-box {
   border-radius: var(--radius-md);
   padding: 12px 16px;
-  margin-bottom: 16px;
   font-size: 14px;
   font-weight: 500;
   display: flex;
   align-items: center;
   gap: 8px;
+  /* 浮動提示：不佔版面，避免出現時把按鈕往下推、讓平板使用者點錯 */
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  max-width: 640px;
+  z-index: 1000;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  cursor: pointer;
 }
 
 .alert-box.warning {

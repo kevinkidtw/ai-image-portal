@@ -482,7 +482,7 @@ describe('前端關鍵字資料 keywords.js 檢查', () => {
 });
 
 describe('2026-12-02 Gemini 模型升級驗證（Nano Banana 2.1）', () => {
-  test('buildGeminiRequest 的 generationConfig 為 IMAGE 與 1K 且不含 aspectRatio', () => {
+  test('buildGeminiRequest 的 generationConfig 為 IMAGE、1K 且固定 1:1（文字與照片模式皆同）', () => {
     const req = Providers.buildGeminiRequest(GEMINI_KEY, 'gemini-nano-banana-2.1', {
       prompt: '一隻在草地奔跑的小貓',
       mode: 'text'
@@ -490,9 +490,12 @@ describe('2026-12-02 Gemini 模型升級驗證（Nano Banana 2.1）', () => {
     const body = JSON.parse(req.payload);
     assert.deepStrictEqual(
       JSON.parse(JSON.stringify(body.generationConfig)),
-      { responseModalities: ['IMAGE'], imageConfig: { imageSize: '1K' } }
+      { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '1K' } }
     );
-    assert.strictEqual(body.generationConfig.imageConfig.aspectRatio, undefined);
+    const photoReq = Providers.buildGeminiRequest(GEMINI_KEY, 'gemini-nano-banana-2.1', {
+      prompt: '變成動畫角色', mode: 'photo', image: 'AAAA', imageMime: 'image/jpeg'
+    });
+    assert.strictEqual(JSON.parse(photoReq.payload).generationConfig.imageConfig.aspectRatio, '1:1');
   });
 
   test('MODEL_CATALOG 包含 gemini-nano-banana-2.1 且保留淘汰中的 gemini-3.1-flash-image', () => {
