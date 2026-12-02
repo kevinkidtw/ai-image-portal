@@ -6,6 +6,9 @@ document.addEventListener('DOMContentLoaded', function() {
     level: null, // 'middle' | 'upper' | 'junior'
     mode: 'text', // 'text' | 'photo'
     selectedStyle: 'pixar',
+    availableModels: [],
+    selectedModel: '',
+    isTablet: ImageHelper.isTabletOrMobile(),
     photoBase64: '',
     photoMime: '',
     serverOpen: true,
@@ -77,6 +80,8 @@ document.addEventListener('DOMContentLoaded', function() {
   var removePhotoBtn = document.getElementById('removePhotoBtn');
   var stylesGrid = document.getElementById('stylesGrid');
   var styleNote = document.getElementById('styleNote');
+  var modelPickerCard = document.getElementById('modelPickerCard');
+  var modelsGrid = document.getElementById('modelsGrid');
 
   // 年段專屬工作區容器
   var middleWorkspace = document.getElementById('middleWorkspace');
@@ -103,12 +108,14 @@ document.addEventListener('DOMContentLoaded', function() {
   var charCounter = document.getElementById('charCounter');
   var rebuildFromBlanksBtn = document.getElementById('rebuildFromBlanksBtn');
   var startBtn = document.getElementById('startBtn');
+  var stageEmptyState = document.getElementById('stageEmptyState');
   var loadingBox = document.getElementById('loadingBox');
   var progressBar = document.getElementById('progressBar');
   var loadingTips = document.getElementById('loadingTips');
   var resultCard = document.getElementById('resultCard');
   var artworkImage = document.getElementById('artworkImage');
   var downloadBtn = document.getElementById('downloadBtn');
+  var savePhotoHint = document.getElementById('savePhotoHint');
   var restartBtn = document.getElementById('restartBtn');
   var galleryStrip = document.getElementById('galleryStrip');
   var alertBox = document.getElementById('alertBox');
@@ -118,6 +125,15 @@ document.addEventListener('DOMContentLoaded', function() {
   // 初始化站名
   if (siteTitle) siteTitle.textContent = CONFIG.SITE_NAME || 'AI 創意生圖小幫手';
   if (schoolName) schoolName.textContent = CONFIG.SCHOOL_NAME || '國小課堂 AI 探索';
+
+  // 依裝置設定儲存按鈕文字（電腦：下載這張；平板／手機：儲存到照片）
+  if (downloadBtn) {
+    downloadBtn.textContent = state.isTablet ? '儲存到照片' : '下載這張';
+  }
+  if (savePhotoHint && state.isTablet) {
+    savePhotoHint.textContent = '點「儲存到照片」後，在系統選單點「儲存影像」就會存進相簿';
+    savePhotoHint.style.display = 'block';
+  }
 
   // 檢查 Mock 模式標記
   if (ApiClient.isMockMode() && mockBanner) {
@@ -154,6 +170,69 @@ document.addEventListener('DOMContentLoaded', function() {
       startBtn.classList.remove('wait');
       startBtn.textContent = '開始畫！';
     }
+  }
+
+  // 渲染老師核准的模型白名單卡片（≥ 2 個模型時顯示）
+  function renderModelsForStudent() {
+    if (!modelPickerCard || !modelsGrid) return;
+    var models = state.availableModels || [];
+
+    if (models.length === 0) {
+      state.selectedModel = '';
+      modelPickerCard.style.display = 'none';
+      return;
+    }
+
+    var stillValid = models.some(function(m) { return m.id === state.selectedModel; });
+    if (!stillValid) {
+      state.selectedModel = models[0].id;
+    }
+
+    if (models.length < 2) {
+      modelPickerCard.style.display = 'none';
+      return;
+    }
+
+    modelPickerCard.style.display = 'block';
+    modelsGrid.innerHTML = '';
+
+    models.forEach(function(m) {
+      var card = document.createElement('div');
+      card.className = 'model-card' + (m.id === state.selectedModel ? ' selected' : '');
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.dataset.modelId = m.id;
+
+      var nameEl = document.createElement('div');
+      nameEl.className = 'model-card-name';
+      nameEl.textContent = m.label || m.id;
+      card.appendChild(nameEl);
+
+      if (m.desc) {
+        var descEl = document.createElement('div');
+        descEl.className = 'model-card-desc';
+        descEl.textContent = m.desc;
+        card.appendChild(descEl);
+      }
+
+      function pickModel() {
+        modelsGrid.querySelectorAll('.model-card').forEach(function(c) {
+          c.classList.remove('selected');
+        });
+        card.classList.add('selected');
+        state.selectedModel = m.id;
+      }
+
+      card.addEventListener('click', pickModel);
+      card.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          pickModel();
+        }
+      });
+
+      modelsGrid.appendChild(card);
+    });
   }
 
   // 取得風格物件
@@ -256,6 +335,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
       if (data.cooldownSec !== undefined) {
         state.cooldownSec = data.cooldownSec;
+      }
+
+      if (Array.isArray(data.models)) {
+        state.availableModels = data.models;
+        if (!state.selectedModel || !data.models.some(function(m) { return m.id === state.selectedModel; })) {
+          state.selectedModel = data.defaultModel || (data.models[0] ? data.models[0].id : '');
+        }
+        renderModelsForStudent();
       }
 
       if (!data.open) {
@@ -1153,6 +1240,8 @@ document.addEventListener('DOMContentLoaded', function() {
   function startLoadingAnimation() {
     state.loading = true;
     refreshStartButton();
+    if (stageEmptyState) stageEmptyState.style.display = 'none';
+    if (resultCard) resultCard.style.display = 'none';
     loadingBox.style.display = 'block';
     progressBar.style.width = '10%';
     var tipIdx = 0;
@@ -1177,6 +1266,25 @@ document.addEventListener('DOMContentLoaded', function() {
       state.loading = false;
       refreshStartButton();
     }, 300);
+  }
+
+  function formatArtworkLabel(art) {
+    if (!art) return '';
+    var labelPrompt = art.prompt || '';
+    if (labelPrompt.length > 16) {
+      labelPrompt = labelPrompt.substring(0, 16) + '…';
+    }
+    var styleName = '';
+    var styleObj = getStyleObj(art.style);
+    if (styleObj && styleObj.label) {
+      styleName = styleObj.label.replace(/\p{Extended_Pictographic}️?/gu, '').trim();
+    }
+    var modelLabel = '';
+    if (art.model && state.availableModels.length > 1) {
+      var foundModel = state.availableModels.find(function(m) { return m.id === art.model; });
+      modelLabel = (foundModel && foundModel.label) ? foundModel.label : art.model;
+    }
+    return '《' + labelPrompt + '》・' + (styleName ? styleName + '・' : '') + (modelLabel ? modelLabel + '・' : '') + 'AI 生成';
   }
 
   if (startBtn) {
@@ -1221,6 +1329,9 @@ document.addEventListener('DOMContentLoaded', function() {
         prompt: prompt,
         classCode: code
       };
+      if (state.selectedModel) {
+        reqPayload.modelId = state.selectedModel;
+      }
       if (state.mode === 'photo') {
         reqPayload.image = state.photoBase64;
         reqPayload.imageMime = state.photoMime || 'image/jpeg';
@@ -1235,6 +1346,9 @@ document.addEventListener('DOMContentLoaded', function() {
       stopLoadingAnimation();
 
       if (!res.ok) {
+        if (!state.currentArtwork && stageEmptyState) {
+          stageEmptyState.style.display = 'flex';
+        }
         handleGenerateError(res.code, res.message, reqPayload);
         return;
       }
@@ -1247,7 +1361,8 @@ document.addEventListener('DOMContentLoaded', function() {
       state.currentArtwork = {
         src: fullImgSrc,
         mime: imgData.mime || 'image/png',
-        style: state.selectedStyle,
+        style: reqPayload.style || state.selectedStyle,
+        model: imgData.model || reqPayload.modelId || state.selectedModel,
         prompt: reqPayload.prompt
       };
 
@@ -1255,19 +1370,13 @@ document.addEventListener('DOMContentLoaded', function() {
       artworkImage.src = fullImgSrc;
       var artworkLabel = document.getElementById('artworkLabel');
       if (artworkLabel) {
-        var labelPrompt = reqPayload.prompt || '';
-        if (labelPrompt.length > 16) {
-          labelPrompt = labelPrompt.substring(0, 16) + '…';
-        }
-        var styleName = '';
-        var styleObj = getStyleObj(state.selectedStyle);
-        if (styleObj && styleObj.label) {
-          styleName = styleObj.label.replace(/\p{Extended_Pictographic}️?/gu, '').trim();
-        }
-        artworkLabel.textContent = '《' + labelPrompt + '》・' + (styleName ? styleName + '・' : '') + 'AI 生成';
+        artworkLabel.textContent = formatArtworkLabel(state.currentArtwork);
       }
+      if (stageEmptyState) stageEmptyState.style.display = 'none';
       resultCard.style.display = 'block';
-      resultCard.scrollIntoView({ behavior: 'smooth' });
+      if (window.innerWidth < 980) {
+        resultCard.scrollIntoView({ behavior: 'smooth' });
+      }
 
       // 更新今日與裝置額度
       if (remainingBadge && imgData.remainingToday !== undefined) {
@@ -1276,7 +1385,7 @@ document.addEventListener('DOMContentLoaded', function() {
         remainingBadge.title = '全班今日剩餘：' + imgData.remainingToday + ' 張';
       }
 
-      addToSessionGallery(fullImgSrc);
+      addToSessionGallery(state.currentArtwork);
 
       // 冷卻倒數
       startCooldown(state.cooldownSec);
@@ -1370,15 +1479,32 @@ document.addEventListener('DOMContentLoaded', function() {
     }, 1000);
   }
 
-  // 下載作品
+  // 電腦下載 / 平板儲存到照片
   if (downloadBtn) {
     downloadBtn.addEventListener('click', function() {
       if (!state.currentArtwork) return;
       var filename = '我的AI畫作_' + Date.now() + '.png';
-      ImageHelper.downloadWithWatermark(state.currentArtwork.src, state.currentArtwork.mime, filename)
-        .then(function() {
-          showAlert('warning', '作品已下載完成！右下角標有「AI 生成」字樣。');
-        });
+      if (state.isTablet) {
+        ImageHelper.saveToPhotosWithWatermark(state.currentArtwork.src, state.currentArtwork.mime, filename)
+          .then(function(result) {
+            if (result && result.method === 'share') {
+              showAlert('warning', '已開啟系統選單，請點選「儲存影像」即可存進照片相簿！（右下角標有 AI 生成字樣）');
+            } else if (result && result.method === 'fallback-download') {
+              showAlert('warning', '作品已下載，也可長按上方作品圖片選「加入照片」儲存喔！');
+            }
+          })
+          .catch(function(err) {
+            showAlert('danger', (err && err.message) ? err.message : '儲存圖片時發生錯誤，請長按圖片儲存');
+          });
+      } else {
+        ImageHelper.downloadWithWatermark(state.currentArtwork.src, state.currentArtwork.mime, filename)
+          .then(function() {
+            showAlert('warning', '作品已下載完成！右下角標有「AI 生成」字樣。');
+          })
+          .catch(function(err) {
+            showAlert('danger', (err && err.message) ? err.message : '下載圖片時發生錯誤');
+          });
+      }
     });
   }
 
@@ -1386,30 +1512,39 @@ document.addEventListener('DOMContentLoaded', function() {
   if (restartBtn) {
     restartBtn.addEventListener('click', function() {
       resultCard.style.display = 'none';
+      if (stageEmptyState) stageEmptyState.style.display = 'flex';
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }
 
   // 本節課的作品縮圖列
-  function addToSessionGallery(src) {
-    state.sessionGallery.unshift(src);
+  function addToSessionGallery(artwork) {
+    state.sessionGallery.unshift(artwork);
     renderGallery();
   }
 
   function renderGallery() {
     if (!galleryStrip) return;
     galleryStrip.innerHTML = '';
-    state.sessionGallery.forEach(function(src, idx) {
+    var artworkLabel = document.getElementById('artworkLabel');
+    state.sessionGallery.forEach(function(art, idx) {
       var img = document.createElement('img');
-      img.src = src;
+      img.src = art.src;
       img.alt = '作品 ' + (idx + 1);
       img.className = 'gallery-thumb' + (idx === 0 ? ' active' : '');
       img.addEventListener('click', function() {
         document.querySelectorAll('.gallery-thumb').forEach(function(t) { t.classList.remove('active'); });
         img.classList.add('active');
-        artworkImage.src = src;
+        state.currentArtwork = art;
+        artworkImage.src = art.src;
+        if (artworkLabel) {
+          artworkLabel.textContent = formatArtworkLabel(art);
+        }
+        if (stageEmptyState) stageEmptyState.style.display = 'none';
         resultCard.style.display = 'block';
-        resultCard.scrollIntoView({ behavior: 'smooth' });
+        if (window.innerWidth < 980) {
+          resultCard.scrollIntoView({ behavior: 'smooth' });
+        }
       });
       galleryStrip.appendChild(img);
     });

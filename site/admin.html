@@ -8,8 +8,8 @@
   <title>教師管理後台 — AI 創意生圖小幫手</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261011">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261202a">
 </head>
 <body>
   <!-- 測試模式黃色便利貼 -->
@@ -100,6 +100,11 @@
               <span id="urlJunior" class="url-display"></span>
               <button type="button" class="quick-btn copy-url-btn" data-url-id="urlJunior">複製</button>
             </div>
+            <div class="student-url-row">
+              <span class="url-level-badge">快速生圖</span>
+              <span id="urlQuick" class="url-display"></span>
+              <button type="button" class="quick-btn copy-url-btn" data-url-id="urlQuick">複製</button>
+            </div>
           </div>
         </div>
 
@@ -142,6 +147,7 @@
         <div style="margin-bottom:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
           <span style="font-family:var(--font-hand);font-size:14px;">金鑰狀態：</span>
           <span id="geminiStatusBadge" class="badge-tag">Gemini 檢查中</span>
+          <span id="xaiStatusBadge" class="badge-tag">xAI 檢查中</span>
           <span id="openaiStatusBadge" class="badge-tag">OpenAI 檢查中</span>
         </div>
         <div class="admin-field-grid">
@@ -162,19 +168,41 @@
             <input type="number" id="inputMaxConcurrent" min="1" max="30">
           </div>
           <div class="helper-field">
-            <label for="inputProvider">預設 AI 供應商</label>
+            <label for="inputProvider">預設 AI 供應商（未指定白名單時使用）</label>
             <select id="inputProvider">
               <option value="gemini">Google Gemini (預設)</option>
+              <option value="xai">xAI (Grok Imagine)</option>
               <option value="openai">OpenAI</option>
             </select>
           </div>
-          <div class="helper-field" style="display:flex;align-items:center;padding-top:20px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <div class="helper-field">
+            <label for="inputDefaultModel">學生預設模型</label>
+            <select id="inputDefaultModel">
+              <option value="">自動選擇第一個可用模型</option>
+            </select>
+          </div>
+          <div class="helper-field">
+            <label for="inputPromptHelperModel">關鍵字提示詞 AI 模型（預先設定）</label>
+            <input type="text" id="inputPromptHelperModel" placeholder="gemini-3.5-flash-lite">
+          </div>
+          <div class="helper-field" style="display:flex;flex-direction:column;justify-content:center;gap:10px;padding-top:12px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:0;">
               <input type="checkbox" id="inputAllowPhoto" style="width:20px;height:20px;">
               <span>開放照片風格化模式</span>
             </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:0;">
+              <input type="checkbox" id="inputPromptHelperEnabled" style="width:20px;height:20px;">
+              <span>開放關鍵字 AI 範例提示詞小幫手</span>
+            </label>
           </div>
         </div>
+
+        <div class="admin-models-section">
+          <div style="font-family:var(--font-hand);font-size:15px;color:var(--ink);margin-bottom:6px;">開放給學生的生圖模型白名單</div>
+          <p style="font-size:13px;color:var(--ink-2);margin-bottom:10px;">勾選 2 個以上模型時，學生端會出現模型選擇卡片；未填寫該供應商金鑰的模型無法勾選。</p>
+          <div id="allowedModelsContainer" class="admin-models-checklist"></div>
+        </div>
+
         <div style="margin-top:16px;display:flex;align-items:center;gap:12px;">
           <button id="saveConfigBtn" class="action-btn" style="width:auto;padding:8px 24px;" type="button">儲存設定</button>
           <span id="saveConfigMsg" style="font-size:14px;font-family:var(--font-hand);display:none;"></span>
@@ -195,6 +223,7 @@
                 <th>時間</th>
                 <th>裝置短碼</th>
                 <th>模式</th>
+                <th>模型</th>
                 <th>風格</th>
                 <th>學生描述</th>
                 <th>結果代碼</th>
@@ -205,7 +234,7 @@
             </thead>
             <tbody id="logsTableBody">
               <tr>
-                <td colspan="9" style="text-align:center;color:var(--ink-2);">載入日誌中…</td>
+                <td colspan="10" style="text-align:center;color:var(--ink-2);">載入日誌中…</td>
               </tr>
             </tbody>
           </table>
@@ -218,8 +247,8 @@
     AI 創意生圖入口網站 • 教師私有管理控制台
   </footer>
 
-  <script src="assets/config.js?v=20261011"></script>
-  <script src="assets/api.js?v=20261011"></script>
-  <script src="assets/admin.js?v=20261011"></script>
+  <script src="assets/config.js?v=20261202a"></script>
+  <script src="assets/api.js?v=20261202a"></script>
+  <script src="assets/admin.js?v=20261202a"></script>
 </body>
 </html>

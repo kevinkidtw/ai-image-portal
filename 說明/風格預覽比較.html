@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 創意生圖入口網站 — 4 種版面架構風格預覽（離線版）</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background: #EEF1F4;
+      color: #0F172A;
+      padding: 20px 16px 48px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .panel { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px; padding: 18px 20px; }
+    .header-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+    .sub { font-size: 12px; color: #64748B; }
+    .h1 { font-size: 20px; font-weight: 700; margin: 2px 0 4px; }
+    .desc { font-size: 13px; color: #475569; max-width: 720px; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .nav-btn {
+      padding: 7px 14px; font-size: 12px; font-weight: 600; border-radius: 8px;
+      border: 1px solid #CBD5E1; background: #FFFFFF; color: #334155; cursor: pointer;
+    }
+    .nav-btn.active { background: #0F172A; color: #FFFFFF; border-color: #0F172A; }
+
+    .arch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 960px) { .arch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .arch-grid { grid-template-columns: 1fr; } }
+    .arch-card {
+      text-align: left; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px;
+      padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 10px;
+    }
+    .arch-card.active { border: 2px solid #2563EB; box-shadow: 0 0 0 2px rgba(37,99,235,0.12); }
+    .arch-meta { font-size: 11px; font-family: monospace; color: #64748B; }
+    .arch-title { font-size: 14px; font-weight: 700; color: #0F172A; margin-top: 2px; }
+    .arch-body { display: flex; align-items: center; gap: 10px; }
+    .arch-sub { font-size: 12px; color: #64748B; }
+
+    .info-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .pros-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pro-pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #F8FAFC; border: 1px solid #CBD5E1; }
+
+    .stage-box { border: 1px solid #CBD5E1; border-radius: 14px; overflow: hidden; background: #FFFFFF; }
+
+    /* 1. Split Pane */
+    .split-top { height: 48px; padding: 0 16px; border-bottom: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; }
+    .split-main { display: grid; grid-template-columns: 4fr 8fr; min-height: 500px; }
+    @media (max-width: 860px) { .split-main { grid-template-columns: 1fr; } }
+    .split-aside { background: #F8FAFC; border-right: 1px solid #E2E8F0; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+    .dot-canvas {
+      background-color: #F4F5F7;
+      background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+      background-size: 16px 16px;
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+    .canvas-frame { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px; max-width: 520px; width: 100%; margin: 0 auto; box-shadow: 0 4px 14px rgba(15,23,42,0.08); }
+    .filmstrip { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; overflow-x: auto; }
+    .thumb-btn { width: 78px; height: 52px; border-radius: 6px; overflow: hidden; border: 2px solid transparent; cursor: pointer; flex-shrink: 0; background: none; }
+    .thumb-btn.active { border-color: #2563EB; }
+
+    /* 2. Floating Dock */
+    .dock-page { background: #F8FAFC; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; min-height: 520px; }
+    .gallery-grid { display: grid; grid-template-columns: 7fr 5fr; gap: 14px; }
+    @media (max-width: 860px) { .gallery-grid { grid-template-columns: 1fr; } }
+    .gallery-subgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .floating-dock {
+      max-width: 760px; width: 100%; margin: 0 auto; background: #FFFFFF; border-radius: 16px; padding: 12px;
+      box-shadow: 0 18px 40px -12px rgba(15,23,42,0.22), 0 0 0 1px rgba(15,23,42,0.08);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+
+    /* 3. Stepper */
+    .stepper-page { background: #F8FAFC; padding: 24px; min-height: 520px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+    .stepper-inner { max-width: 760px; width: 100%; margin: 0 auto; }
+    .steps-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .step-tab { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0; background: #F1F5F9; cursor: pointer; }
+    .step-tab.active { background: #FFFFFF; border-color: #2563EB; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
+    .step-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 22px; }
+
+    /* 4. Swiss Grid */
+    .swiss-page { background: #FAF9F6; color: #1A1A1A; }
+    .swiss-head { display: grid; grid-template-columns: 8fr 4fr; border-bottom: 1px solid #1A1A1A; }
+    .swiss-main { display: grid; grid-template-columns: 5fr 7fr; }
+    @media (max-width: 860px) { .swiss-head, .swiss-main { grid-template-columns: 1fr; } }
+    .swiss-serif { font-family: "Noto Serif TC", "Songti TC", Georgia, serif; }
+    .swiss-col-l { border-right: 1px solid #1A1A1A; }
+    @media (max-width: 860px) { .swiss-col-l { border-right: none; border-bottom: 1px solid #1A1A1A; } }
+    .swiss-sec { padding: 18px; border-bottom: 1px solid #1A1A1A; display: flex; flex-direction: column; gap: 10px; }
+    .swiss-sec:last-child { border-bottom: none; }
+    .swiss-exhibit { display: grid; grid-template-columns: 8fr 4fr; gap: 18px; align-items: start; }
+    @media (max-width: 720px) { .swiss-exhibit { grid-template-columns: 1fr; } }
+
+    /* 共用控制項 */
+    .c-input { width: 100%; padding: 8px 10px; font-size: 12px; border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; color: #0F172A; font-family: inherit; }
+    .c-btn-primary { padding: 9px 16px; border: none; border-radius: 8px; background: #2563EB; color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .c-btn-dark { padding: 7px 14px; border: none; border-radius: 8px; background: #0F172A; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .c-btn-sec { padding: 7px 14px; border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; color: #0F172A; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .chip-btn { padding: 4px 10px; font-size: 11px; border-radius: 999px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #334155; cursor: pointer; }
+    .chip-btn.active { background: #EFF6FF; border-color: #2563EB; color: #1D4ED8; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="panel header-row">
+      <div>
+        <div class="sub">AI 創意生圖入口網站 · 徹底去卡通化與架構改版提案</div>
+        <h1 class="h1">4 種完全不同「版面架構 × 操作動線」風格預覽</h1>
+        <p class="desc">不再只是換顏色或字體——以下 4 款各自採用不同的頁面結構、空間配置與平板操作方式，請點選下方架構卡片直接操作體驗。</p>
+      </div>
+      <div class="btn-row">
+        <span class="sub">模擬情境：</span>
+        <button id="modeTeachBtn" type="button" class="nav-btn active">年段教學頁 (index.html)</button>
+        <button id="modeQuickBtn" type="button" class="nav-btn">獨立關鍵字生圖 (quick.html)</button>
+      </div>
+    </header>
+
+    <section id="archCardsGrid" class="arch-grid"></section>
+    <section id="archInfoBar" class="panel info-bar"></section>
+    <section id="stageMount" class="stage-box"></section>
+  </div>
+
+  <script>
+    var ARTWORKS = {
+      fox: {
+        title: '秋日楓林的小狐狸',
+        model: '標準畫家 (Gemini Flash)',
+        prompt: '戴紅色圍巾的小狐狸在秋天的楓樹林小路上撿橡果，柔和晨光灑落',
+        svg: '<svg viewBox="0 0 480 320" style="width:100%;height:100%;display:block;object-fit:cover;" xmlns="http://www.w3.org/2000/svg">' +
+          '<defs><linearGradient id="gFoxSky" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEF3C7"/><stop offset="55%" stop-color="#FDE68A"/><stop offset="100%" stop-color="#FDBA74"/></linearGradient><linearGradient id="gFoxHill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#EA580C"/><stop offset="100%" stop-color="#9A3412"/></linearGradient></defs>' +
+          '<rect width="480" height="320" fill="url(#gFoxSky)"/><circle cx="385" cy="76" r="38" fill="#FFFBEB" opacity="0.88"/>' +
+          '<path d="M0 220 Q130 165 260 212 T480 198 L480 320 L0 320 Z" fill="#FED7AA"/><path d="M0 248 Q165 210 320 246 T480 232 L480 320 L0 320 Z" fill="url(#gFoxHill)"/>' +
+          '<g opacity="0.9"><rect x="52" y="135" width="10" height="96" rx="3" fill="#7C2D12"/><circle cx="57" cy="122" r="42" fill="#C2410C"/><circle cx="86" cy="138" r="30" fill="#EA580C"/><rect x="398" y="128" width="11" height="104" rx="3" fill="#7C2D12"/><circle cx="403" cy="116" r="44" fill="#DC2626"/><circle cx="372" cy="134" r="28" fill="#EA580C"/></g>' +
+          '<g transform="translate(202,175)"><ellipse cx="38" cy="58" rx="26" ry="22" fill="#EA580C"/><path d="M58 58 Q94 42 88 70 Q72 80 52 70 Z" fill="#F97316"/><circle cx="84" cy="58" r="8" fill="#FFF7ED"/><polygon points="20,22 27,2 36,19" fill="#C2410C"/><polygon points="41,19 51,2 57,22" fill="#C2410C"/><ellipse cx="38" cy="29" rx="22" ry="18" fill="#F97316"/><path d="M19 30 Q38 46 57 30 L50 43 Q38 49 26 43 Z" fill="#FFF7ED"/><circle cx="30" cy="28" r="2.6" fill="#1C1917"/><circle cx="46" cy="28" r="2.6" fill="#1C1917"/><circle cx="38" cy="36" r="3" fill="#1C1917"/><path d="M21 42 Q38 50 55 42 L53 52 Q38 59 23 52 Z" fill="#DC2626"/></g>' +
+          '<g transform="translate(370,282)"><rect width="94" height="24" rx="12" fill="rgba(15,23,42,0.72)"/><text x="47" y="16" text-anchor="middle" fill="#FFFFFF" font-size="11" font-family="sans-serif">✦ AI 生成</text></g></svg>'
+      },
+      studio: {
+        title: '等距微縮發明家工作室',
+        model: '細緻畫家 (Gemini Pro)',
+        prompt: '被切開一面的等距立方體微縮工作室，牆上貼滿設計圖，桌上散落齒輪與暖黃檯燈',
+        svg: '<svg viewBox="0 0 480 320" style="width:100%;height:100%;display:block;object-fit:cover;" xmlns="http://www.w3.org/2000/svg">' +
+          '<rect width="480" height="320" fill="#E2E8F0"/><polygon points="240,42 388,116 240,190 92,116" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>' +
+          '<polygon points="92,116 240,190 240,288 92,214" fill="#CBD5E1" stroke="#64748B" stroke-width="1.5"/><polygon points="388,116 240,190 240,288 388,214" fill="#E0E7FF" stroke="#64748B" stroke-width="1.5"/>' +
+          '<polygon points="116,128 222,181 222,262 116,208" fill="#F1F5F9"/><polygon points="364,128 258,181 258,262 364,208" fill="#EEF2FF"/>' +
+          '<polygon points="240,190 356,132 240,74 124,132" fill="#FDE68A" opacity="0.3"/><circle cx="290" cy="142" r="18" fill="#FACC15"/><circle cx="290" cy="142" r="30" fill="#FEF08A" opacity="0.35"/>' +
+          '<rect x="224" y="162" width="28" height="28" rx="5" fill="#2563EB"/><circle cx="238" cy="152" r="11" fill="#60A5FA"/><rect x="142" y="164" width="50" height="28" rx="3" fill="#4F46E5" opacity="0.85" transform="skewY(24)"/>' +
+          '<g transform="translate(370,282)"><rect width="94" height="24" rx="12" fill="rgba(15,23,42,0.72)"/><text x="47" y="16" text-anchor="middle" fill="#FFFFFF" font-size="11" font-family="sans-serif">✦ AI 生成</text></g></svg>'
+      },
+      harbor: {
+        title: '夕陽海港燈塔明信片',
+        model: '創意畫家 (xAI Grok)',
+        prompt: '粉紅與橘色晚霞下的海邊堤防與白色燈塔，一隻黑貓坐在堤防上看海',
+        svg: '<svg viewBox="0 0 480 320" style="width:100%;height:100%;display:block;object-fit:cover;" xmlns="http://www.w3.org/2000/svg">' +
+          '<defs><linearGradient id="gSunset" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#C084FC"/><stop offset="48%" stop-color="#FB7185"/><stop offset="100%" stop-color="#FDBA74"/></linearGradient><linearGradient id="gSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.8"/><stop offset="100%" stop-color="#0369A1"/></linearGradient></defs>' +
+          '<rect width="480" height="198" fill="url(#gSunset)"/><circle cx="278" cy="142" r="42" fill="#FEF08A" opacity="0.92"/><rect y="192" width="480" height="128" fill="url(#gSea)"/>' +
+          '<rect x="235" y="210" width="88" height="5" rx="2.5" fill="#FEF08A" opacity="0.7"/><path d="M0 232 L215 232 L255 320 L0 320 Z" fill="#334155"/>' +
+          '<rect x="104" y="96" width="30" height="106" fill="#FFFFFF"/><polygon points="98,96 119,70 140,96" fill="#0F766E"/><rect x="104" y="132" width="30" height="18" fill="#DC2626"/>' +
+          '<rect x="42" y="176" width="52" height="42" fill="#FAF9F6"/><polygon points="34,176 68,150 102,176" fill="#B45309"/><circle cx="186" cy="212" r="7" fill="#0F172A"/><circle cx="186" cy="202" r="5" fill="#0F172A"/>' +
+          '<g transform="translate(370,282)"><rect width="94" height="24" rx="12" fill="rgba(15,23,42,0.72)"/><text x="47" y="16" text-anchor="middle" fill="#FFFFFF" font-size="11" font-family="sans-serif">✦ AI 生成</text></g></svg>'
+      },
+      library: {
+        title: '星空圖書館的橘貓',
+        model: '極速畫家 (Flash Lite)',
+        prompt: '透明玻璃穹頂的星空圖書館裡，橘色小貓在軟墊上看星星，桌上點著溫暖小檯燈',
+        svg: '<svg viewBox="0 0 480 320" style="width:100%;height:100%;display:block;object-fit:cover;" xmlns="http://www.w3.org/2000/svg">' +
+          '<rect width="480" height="320" fill="#E7E5E4"/><path d="M42 204 Q240 16 438 204 Z" fill="#0F172A"/>' +
+          '<circle cx="145" cy="118" r="2.5" fill="#FEF08A"/><circle cx="215" cy="68" r="3" fill="#FFFBEB"/><circle cx="305" cy="96" r="2.5" fill="#FEF08A"/><circle cx="262" cy="122" r="18" fill="#FEF9C3" opacity="0.92"/>' +
+          '<rect x="30" y="198" width="92" height="106" fill="#A8A29E" rx="4"/><rect x="358" y="198" width="92" height="106" fill="#A8A29E" rx="4"/><ellipse cx="240" cy="272" rx="80" ry="22" fill="#D6D3D1"/>' +
+          '<g transform="translate(212,224)"><ellipse cx="28" cy="30" rx="22" ry="15" fill="#FB923C"/><circle cx="17" cy="17" r="12" fill="#FB923C"/><polygon points="9,10 13,0 17,9" fill="#EA580C"/><polygon points="19,9 24,0 28,10" fill="#EA580C"/></g>' +
+          '<g transform="translate(370,282)"><rect width="94" height="24" rx="12" fill="rgba(15,23,42,0.72)"/><text x="47" y="16" text-anchor="middle" fill="#FFFFFF" font-size="11" font-family="sans-serif">✦ AI 生成</text></g></svg>'
+      }
+    };
+
+    var ARCHS = [
+      {
+        id: 'split', num: '01', name: '雙欄專業工作台', sub: '類 Canva / Adobe Firefly 工作室',
+        layoutTag: '左控制欄 ＋ 右點陣畫布舞台',
+        whyDifferent: '把「輸入工具」固定在左欄，右邊 65% 空間專心留給大畫布與底部歷史膠捲列，完全擺脫從上滑到下的傳統表單感。',
+        pros: ['左調右看、不需反覆上下捲動', '老師在投影幕示範改提示詞非常直覺', '點陣畫布＋作品膠捲列很有專業設計軟體感'],
+        fit: '特別適合電腦教室、大螢幕平板橫向使用（iPad 橫拿）。',
+        wireframe: '<svg viewBox="0 0 88 54" style="width:76px;height:46px;flex-shrink:0;"><rect x="1" y="1" width="86" height="52" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/><rect x="4" y="4" width="26" height="46" rx="2" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/><rect x="7" y="8" width="20" height="6" rx="1" fill="#E2E8F0"/><rect x="7" y="17" width="20" height="14" rx="1" fill="#E2E8F0"/><rect x="7" y="40" width="20" height="7" rx="2" fill="#0F172A"/><rect x="33" y="4" width="50" height="36" rx="2" fill="#E2E8F0"/><rect x="33" y="43" width="11" height="7" rx="1" fill="#CBD5E1"/><rect x="46" y="43" width="11" height="7" rx="1" fill="#CBD5E1"/></svg>'
+      },
+      {
+        id: 'dock', num: '02', name: '懸浮指令列 ＋ 畫廊牆', sub: '類 Sora / Ideogram AI 原生介面',
+        layoutTag: '滿版作品牆 ＋ 底部懸浮膠囊列',
+        whyDifferent: '主畫面不再出現方塊表單，整面牆都是學生的作品展示；所有模型、畫風與輸入濃縮在底部置中的懸浮膠囊指令列。',
+        pros: ['視覺最現代、最像時下主流 AI 生圖平台', '把「作品比較」變成視覺核心', '底部懸浮列在平板上離大拇指最近'],
+        fit: '特別適合作品互評、快速生圖課（quick.html），學生最有新鮮感。',
+        wireframe: '<svg viewBox="0 0 88 54" style="width:76px;height:46px;flex-shrink:0;"><rect x="1" y="1" width="86" height="52" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/><rect x="5" y="5" width="38" height="27" rx="3" fill="#CBD5E1"/><rect x="46" y="5" width="18" height="13" rx="2" fill="#E2E8F0"/><rect x="66" y="5" width="17" height="13" rx="2" fill="#E2E8F0"/><rect x="46" y="20" width="18" height="12" rx="2" fill="#E2E8F0"/><rect x="12" y="36" width="64" height="13" rx="6" fill="#0F172A"/></svg>'
+      },
+      {
+        id: 'stepper', num: '03', name: '三步驟專注精靈', sub: '類 Apple 導覽式平板單頁設計',
+        layoutTag: '一次只做一件事 · 免捲動分步',
+        whyDifferent: '拆成「步驟 1 選畫家與畫風 → 步驟 2 寫描述／點關鍵字 → 步驟 3 全幅欣賞與存相簿」，畫面永遠清爽不擁擠。',
+        pros: ['10 吋平板零長捲動、不容易點錯', '強迫學生先想清楚再按生成，節奏極好帶', '中年級到國中都零迷航感'],
+        fit: '特別適合平板教學（iPad 直拿或橫拿）與第一次接觸的班級。',
+        wireframe: '<svg viewBox="0 0 88 54" style="width:76px;height:46px;flex-shrink:0;"><rect x="1" y="1" width="86" height="52" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/><circle cx="24" cy="9" r="3" fill="#2563EB"/><line x1="28" y1="9" x2="40" y2="9" stroke="#CBD5E1" stroke-width="1.5"/><circle cx="44" cy="9" r="3" fill="#CBD5E1"/><circle cx="64" cy="9" r="3" fill="#CBD5E1"/><rect x="14" y="16" width="60" height="23" rx="3" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/><rect x="52" y="42" width="22" height="6" rx="3" fill="#2563EB"/></svg>'
+      },
+      {
+        id: 'swiss', num: '04', name: '瑞士網格策展誌', sub: '設計雜誌 / 美術館數位圖錄',
+        layoutTag: '0px 銳角 ＋ 1px 實線不對稱網格',
+        whyDifferent: '徹底捨棄圓角與陰影！改用 1px 細實線分割版面、超大數字索引（01 / 02 / 03）、雜誌級大標題反差與美術館展覽說明牌。',
+        pros: ['完全沒有 App 或兒童網站感，質感直接拉滿', '作品旁直接印出模型與完整提示詞圖錄', '視覺藝術課與國中專題課最吸睛'],
+        fit: '特別適合國中設計／資訊課、美感教育或成果發表專題。',
+        wireframe: '<svg viewBox="0 0 88 54" style="width:76px;height:46px;flex-shrink:0;"><rect x="1" y="1" width="86" height="52" fill="#FAF9F6" stroke="#1A1A1A" stroke-width="1.5"/><line x1="1" y1="12" x2="87" y2="12" stroke="#1A1A1A" stroke-width="1"/><line x1="36" y1="12" x2="36" y2="53" stroke="#1A1A1A" stroke-width="1"/><rect x="6" y="17" width="24" height="6" fill="#1A1A1A"/><rect x="6" y="27" width="24" height="14" fill="#E5E4DF"/><rect x="42" y="17" width="39" height="24" fill="#D6D3D1"/></svg>'
+      }
+    ];
+
+    var activeArch = 'split';
+    var simMode = 'teach';
+    var activeArtKey = 'fox';
+    var stepperStep = 1;
+    var selectedModel = '標準畫家 (Gemini Flash)';
+    var selectedStyle = '水彩風';
+    var selectedKws = ['橘色小貓', '星空圖書館', '閃亮星光'];
+    var promptText = '戴紅色圍巾的小狐狸在秋天的楓樹林小路上撿橡果，柔和晨光灑落。';
+
+    function renderArchCards() {
+      var mount = document.getElementById('archCardsGrid');
+      mount.innerHTML = ARCHS.map(function(a) {
+        return '<button type="button" data-arch="' + a.id + '" class="arch-card ' + (a.id === activeArch ? 'active' : '') + '">' +
+          '<div><div class="arch-meta">' + a.num + ' · ' + a.layoutTag + '</div><div class="arch-title">' + a.name + '</div></div>' +
+          '<div class="arch-body">' + a.wireframe + '<div class="arch-sub">' + a.sub + '</div></div>' +
+        '</button>';
+      }).join('');
+      mount.querySelectorAll('[data-arch]').forEach(function(btn) {
+        btn.addEventListener('click', function() { activeArch = btn.getAttribute('data-arch'); renderAll(); });
+      });
+    }
+
+    function renderInfoBar() {
+      var a = ARCHS.find(function(x) { return x.id === activeArch; });
+      document.getElementById('archInfoBar').innerHTML =
+        '<div style="max-width:740px;">' +
+          '<div style="font-size:12px;font-weight:700;color:#2563EB;">架構 ' + a.num + ' 重點差異：' + a.layoutTag + '</div>' +
+          '<div style="font-size:14px;margin:3px 0;">' + a.whyDifferent + '</div>' +
+          '<div style="font-size:12px;color:#64748B;">適用場景：' + a.fit + '</div>' +
+        '</div>' +
+        '<div class="pros-wrap">' + a.pros.map(function(p) { return '<span class="pro-pill">✓ ' + p + '</span>'; }).join('') + '</div>';
+    }
+
+    function getPromptEditorHtml(rows) {
+      if (simMode === 'quick') {
+        var kws = ['橘色小貓', '小恐龍', '星空圖書館', '珊瑚礁海底', '閃亮星光', '溫暖夕陽', '毛絨布偶感'];
+        return '<div style="display:flex;flex-direction:column;gap:8px;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:12px;font-weight:600;color:#475569;">挑選關鍵字（獨立頁 quick.html）</span><button type="button" data-action="expand-kw" class="c-btn-dark">AI 一鍵寫範例</button></div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + kws.map(function(kw) {
+            return '<button type="button" data-kw="' + kw + '" class="chip-btn ' + (selectedKws.indexOf(kw) !== -1 ? 'active' : '') + '">' + kw + '</button>';
+          }).join('') + '</div>' +
+          '<textarea data-prompt-box rows="' + rows + '" class="c-input">' + promptText + '</textarea>' +
+        '</div>';
+      }
+      return '<div style="display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;font-weight:600;color:#475569;">年段教學：高年級填空提示詞</span><span style="font-size:11px;color:#64748B;">無 AI 代寫</span></div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;">' +
+          '<div style="padding:6px;background:#F1F5F9;border-radius:6px;"><div style="color:#64748B;">主角</div><div style="font-weight:600;">紅圍巾小狐狸</div></div>' +
+          '<div style="padding:6px;background:#F1F5F9;border-radius:6px;"><div style="color:#64748B;">動作</div><div style="font-weight:600;">撿橡果</div></div>' +
+          '<div style="padding:6px;background:#F1F5F9;border-radius:6px;"><div style="color:#64748B;">背景</div><div style="font-weight:600;">秋天楓樹林</div></div>' +
+        '</div>' +
+        '<textarea data-prompt-box rows="' + rows + '" class="c-input">' + promptText + '</textarea>' +
+      '</div>';
+    }
+
+    function renderSplitPane() {
+      var art = ARTWORKS[activeArtKey];
+      var models = ['標準畫家 (Gemini Flash)', '極速畫家 (Flash Lite)', '創意畫家 (xAI Grok)'];
+      var styles = ['水彩風', '3D 動畫風', '日系動畫風', '蠟筆童畫風'];
+      return '<div>' +
+        '<div class="split-top">' +
+          '<div style="display:flex;align-items:center;gap:10px;"><strong style="font-size:14px;">AI 繪圖工作台</strong><span style="font-size:11px;padding:2px 8px;background:#F1F5F9;border-radius:4px;">' + (simMode === 'quick' ? '快速生圖模式' : '高年級課堂') + '</span></div>' +
+          '<div style="display:flex;gap:12px;font-size:12px;"><span style="color:#047857;font-weight:600;">● 開放中 · 到 14:10</span><span style="padding:2px 8px;background:#F1F5F9;border-radius:4px;">剩餘 9 張</span></div>' +
+        '</div>' +
+        '<div class="split-main">' +
+          '<aside class="split-aside">' +
+            '<div style="display:flex;flex-direction:column;gap:12px;">' +
+              '<div><div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:4px;">AI 畫家（老師核准）</div><select data-model-select class="c-input">' + models.map(function(m) { return '<option ' + (m === selectedModel ? 'selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>' +
+              '<div><div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:4px;">畫風設定</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+                styles.map(function(s) { return '<button type="button" data-style="' + s + '" style="padding:6px 8px;font-size:12px;border-radius:6px;cursor:pointer;text-align:left;border:1px solid #CBD5E1;' + (s === selectedStyle ? 'background:#0F172A;color:#FFFFFF;border-color:#0F172A;' : 'background:#FFFFFF;color:#334155;') + '">' + s + '</button>'; }).join('') +
+              '</div></div>' +
+              getPromptEditorHtml(3) +
+            '</div>' +
+            '<button type="button" data-action="generate-demo" class="c-btn-primary" style="width:100%;">產生畫作（送出）</button>' +
+          '</aside>' +
+          '<main class="dot-canvas">' +
+            '<div>' +
+              '<div class="canvas-frame"><div style="aspect-ratio:3/2;border-radius:8px;overflow:hidden;">' + art.svg + '</div></div>' +
+              '<div style="max-width:520px;margin:10px auto 0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+                '<span style="font-size:12px;"><strong>' + art.title + '</strong> · ' + selectedModel + '</span>' +
+                '<div style="display:flex;gap:6px;"><button type="button" class="c-btn-dark">下載這張（電腦）</button><button type="button" class="c-btn-sec">存到照片（平板）</button></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="filmstrip"><span style="font-size:11px;color:#64748B;font-weight:600;flex-shrink:0;">本節作品</span>' +
+              Object.keys(ARTWORKS).map(function(k) { return '<button type="button" data-pick-art="' + k + '" class="thumb-btn ' + (k === activeArtKey ? 'active' : '') + '">' + ARTWORKS[k].svg + '</button>'; }).join('') +
+            '</div>' +
+          '</main>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderFloatingDock() {
+      var art = ARTWORKS[activeArtKey];
+      var others = Object.keys(ARTWORKS).filter(function(k) { return k !== activeArtKey; });
+      var kws = ['橘色小貓', '星空圖書館', '閃亮星光', '水彩風', '3D 微縮'];
+      return '<div class="dock-page">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;"><strong style="font-size:16px;">課堂 AI 畫廊</strong><span class="chip-btn">' + (simMode === 'quick' ? '快速生圖室' : '高年級探索') + '</span></div>' +
+          '<div style="display:flex;gap:8px;font-size:12px;"><span class="chip-btn" style="background:#ECFDF5;border-color:#A7F3D0;color:#047857;">開放中</span><span class="chip-btn">今日還可畫 9 張</span></div>' +
+        '</div>' +
+        '<div class="gallery-grid">' +
+          '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">' +
+            '<div style="aspect-ratio:16/10;border-radius:10px;overflow:hidden;">' + art.svg + '</div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+              '<div><strong style="font-size:14px;">' + art.title + '</strong><div style="font-size:12px;color:#64748B;">' + art.prompt + '</div></div>' +
+              '<div style="display:flex;gap:6px;"><button type="button" class="c-btn-dark" style="border-radius:999px;">下載 PNG</button><button type="button" class="c-btn-sec" style="border-radius:999px;">存到照片</button></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="gallery-subgrid">' +
+            others.map(function(k) {
+              return '<button type="button" data-pick-art="' + k + '" style="text-align:left;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:8px;cursor:pointer;">' +
+                '<div style="aspect-ratio:4/3;border-radius:8px;overflow:hidden;margin-bottom:6px;">' + ARTWORKS[k].svg + '</div>' +
+                '<div style="font-size:12px;font-weight:600;">' + ARTWORKS[k].title + '</div><div style="font-size:10px;color:#64748B;">' + ARTWORKS[k].model + '</div>' +
+              '</button>';
+            }).join('') +
+            '<div style="background:#F1F5F9;border:1px dashed #CBD5E1;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#64748B;padding:12px;">下一張新作品<br>會即時出現在這</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="floating-dock">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+              '<select data-model-select class="chip-btn" style="background:#F1F5F9;font-weight:600;">' +
+                '<option ' + (selectedModel === '標準畫家 (Gemini Flash)' ? 'selected' : '') + '>標準畫家 (Gemini Flash)</option>' +
+                '<option ' + (selectedModel === '極速畫家 (Flash Lite)' ? 'selected' : '') + '>極速畫家 (Flash Lite)</option>' +
+                '<option ' + (selectedModel === '創意畫家 (xAI Grok)' ? 'selected' : '') + '>創意畫家 (xAI Grok)</option>' +
+              '</select>' +
+              (simMode === 'quick' ? kws.map(function(kw) { return '<button type="button" data-kw="' + kw + '" class="chip-btn ' + (selectedKws.indexOf(kw) !== -1 ? 'active' : '') + '">+ ' + kw + '</button>'; }).join('') : '<span class="chip-btn">目前風格：' + selectedStyle + '</span>') +
+            '</div>' +
+            (simMode === 'quick' ? '<button type="button" data-action="expand-kw" class="c-btn-primary" style="padding:4px 10px;font-size:11px;border-radius:999px;">AI 一鍵擴寫</button>' : '') +
+          '</div>' +
+          '<div style="display:flex;gap:8px;"><input data-prompt-box type="text" value="' + promptText.replace(/"/g, '&quot;') + '" class="c-input" style="flex:1;padding:10px 12px;font-size:13px;"><button type="button" data-action="generate-demo" class="c-btn-dark" style="padding:0 20px;font-size:13px;">開始畫</button></div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderStepper() {
+      var art = ARTWORKS[activeArtKey];
+      var steps = [{ n: 1, t: '選畫家與畫風' }, { n: 2, t: simMode === 'quick' ? '點關鍵字寫提示詞' : '組合提示詞' }, { n: 3, t: '欣賞與存圖' }];
+      var body = '';
+      if (stepperStep === 1) {
+        body = '<div style="display:flex;flex-direction:column;gap:16px;">' +
+          '<div><div style="font-size:14px;font-weight:700;margin-bottom:8px;">步驟 1-1｜選擇今天想用的 AI 畫家（老師核准）</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">' +
+              ['標準畫家 (Gemini Flash)', '極速畫家 (Flash Lite)', '創意畫家 (xAI Grok)'].map(function(m) {
+                return '<button type="button" data-pick-model="' + m + '" style="text-align:left;padding:14px;border-radius:12px;cursor:pointer;border:2px solid ' + (selectedModel === m ? '#2563EB' : '#E2E8F0') + ';background:' + (selectedModel === m ? '#EFF6FF' : '#FFFFFF') + ';"><div style="font-size:13px;font-weight:700;">' + m + '</div></button>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div><div style="font-size:14px;font-weight:700;margin-bottom:8px;">步驟 1-2｜選擇畫風</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">' +
+              ['水彩風', '3D 動畫風', '日系動畫風', '蠟筆童畫風'].map(function(s) {
+                return '<button type="button" data-style="' + s + '" style="padding:12px;border-radius:10px;cursor:pointer;border:1px solid #CBD5E1;font-size:13px;font-weight:600;' + (selectedStyle === s ? 'background:#0F172A;color:#FFFFFF;' : 'background:#FFFFFF;color:#334155;') + '">' + s + '</button>';
+              }).join('') +
+            '</div>' +
+          '</div></div>';
+      } else if (stepperStep === 2) {
+        body = '<div style="display:flex;flex-direction:column;gap:12px;">' +
+          '<div style="display:flex;justify-content:space-between;background:#F1F5F9;padding:8px 12px;border-radius:8px;font-size:12px;"><span>已選畫家：<strong>' + selectedModel + '</strong></span><span>已選畫風：<strong>' + selectedStyle + '</strong></span></div>' +
+          getPromptEditorHtml(4) + '</div>';
+      } else {
+        body = '<div style="display:flex;flex-direction:column;align-items:center;gap:12px;">' +
+          '<div style="max-width:440px;width:100%;aspect-ratio:3/2;border-radius:12px;overflow:hidden;border:1px solid #E2E8F0;">' + art.svg + '</div>' +
+          '<div style="text-align:center;"><strong style="font-size:16px;">' + art.title + '</strong><div style="font-size:12px;color:#64748B;">' + art.prompt + '</div></div>' +
+          '<div style="display:flex;gap:10px;"><button type="button" class="c-btn-primary" style="border-radius:999px;">下載這張（電腦）</button><button type="button" class="c-btn-sec" style="border-radius:999px;">儲存到照片（平板）</button></div>' +
+        '</div>';
+      }
+      return '<div class="stepper-page">' +
+        '<div class="stepper-inner">' +
+          '<div style="display:flex;justify-content:space-between;font-size:12px;color:#64748B;"><strong style="font-size:14px;color:#0F172A;">AI 創意生圖（平板專注模式）</strong><span>開放中 · 今日還可畫 9 張</span></div>' +
+          '<div class="steps-bar">' + steps.map(function(st) {
+            return '<button type="button" data-step="' + st.n + '" class="step-tab ' + (stepperStep === st.n ? 'active' : '') + '"><div style="font-size:11px;font-weight:700;color:' + (stepperStep === st.n ? '#2563EB' : '#64748B') + ';">STEP ' + st.n + '</div><div style="font-size:12px;font-weight:600;">' + st.t + '</div></button>';
+          }).join('') + '</div>' +
+        '</div>' +
+        '<div class="stepper-inner step-card">' + body + '</div>' +
+        '<div class="stepper-inner" style="display:flex;justify-content:space-between;align-items:center;">' +
+          '<button type="button" data-step-nav="prev" class="c-btn-sec" style="border-radius:999px;">上一步</button>' +
+          '<span style="font-size:12px;color:#64748B;">第 ' + stepperStep + ' 步 / 共 3 步</span>' +
+          '<button type="button" data-step-nav="next" class="c-btn-primary" style="border-radius:999px;">' + (stepperStep === 1 ? '下一步：寫描述 →' : (stepperStep === 2 ? '開始畫！看成果 →' : '再畫一張 ↺')) + '</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderSwissGrid() {
+      var art = ARTWORKS[activeArtKey];
+      return '<div class="swiss-page">' +
+        '<div class="swiss-head">' +
+          '<div style="padding:18px;border-right:1px solid #1A1A1A;"><div style="font-size:11px;letter-spacing:2px;color:#66635C;">CLASSROOM AI ATELIER · ISSUE 2026</div><div class="swiss-serif" style="font-size:26px;font-weight:700;margin-top:4px;">AI 創意繪圖策展室</div></div>' +
+          '<div style="padding:18px;background:#F3F1EC;font-size:12px;display:flex;flex-direction:column;justify-content:center;gap:4px;">' +
+            '<div style="display:flex;justify-content:space-between;"><span>狀態</span><strong style="color:#1F5E4B;">OPEN / 14:10</strong></div>' +
+            '<div style="display:flex;justify-content:space-between;"><span>今日配額</span><strong style="font-family:monospace;">09 / 10</strong></div>' +
+            '<div style="display:flex;justify-content:space-between;"><span>模式</span><span>' + (simMode === 'quick' ? '關鍵字快速生圖' : '八段結構提示詞課') + '</span></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="swiss-main">' +
+          '<div class="swiss-col-l">' +
+            '<div class="swiss-sec">' +
+              '<div><span style="font-size:22px;font-weight:700;font-family:monospace;color:#1F5E4B;margin-right:8px;">01</span><strong style="font-size:13px;">MODEL / 選擇畫家</strong></div>' +
+              ['標準畫家 (Gemini Flash)', '極速畫家 (Flash Lite)', '創意畫家 (xAI Grok)'].map(function(m) {
+                return '<button type="button" data-pick-model="' + m + '" style="width:100%;text-align:left;padding:8px 10px;font-size:12px;border:1px solid #1A1A1A;cursor:pointer;display:flex;justify-content:space-between;' + (selectedModel === m ? 'background:#1A1A1A;color:#FAF9F6;font-weight:600;' : 'background:#FFFFFF;color:#1A1A1A;') + '"><span>' + m + '</span><span>' + (selectedModel === m ? 'ACTIVE' : 'SELECT') + '</span></button>';
+              }).join('') +
+            '</div>' +
+            '<div class="swiss-sec">' +
+              '<div><span style="font-size:22px;font-weight:700;font-family:monospace;color:#1F5E4B;margin-right:8px;">02</span><strong style="font-size:13px;">PROMPT / 畫面描述</strong></div>' +
+              (simMode === 'quick' ? '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + ['橘色小貓', '星空圖書館', '閃亮星光'].map(function(kw) {
+                return '<button type="button" data-kw="' + kw + '" style="padding:4px 8px;font-size:11px;border:1px solid #1A1A1A;cursor:pointer;' + (selectedKws.indexOf(kw) !== -1 ? 'background:#1F5E4B;color:#FFFFFF;' : 'background:#FFFFFF;') + '">' + kw + '</button>';
+              }).join('') + '<button type="button" data-action="expand-kw" style="padding:4px 8px;font-size:11px;border:1px solid #1A1A1A;background:#1A1A1A;color:#FFFFFF;cursor:pointer;">AI 一鍵生成 →</button></div>' : '') +
+              '<textarea data-prompt-box rows="3" style="width:100%;padding:8px;font-size:12px;border:1px solid #1A1A1A;background:#FFFFFF;font-family:inherit;">' + promptText + '</textarea>' +
+              '<button type="button" data-action="generate-demo" style="width:100%;padding:10px;border:none;background:#1F5E4B;color:#FFFFFF;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">GENERATE ARTWORK / 開始生成</button>' +
+            '</div>' +
+          '</div>' +
+          '<div style="padding:20px;display:flex;flex-direction:column;gap:14px;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #DEDAD0;padding-bottom:8px;font-size:12px;">' +
+              '<strong style="font-family:monospace;">EXHIBITION</strong>' +
+              '<div style="display:flex;gap:4px;">' + Object.keys(ARTWORKS).map(function(k, idx) {
+                return '<button type="button" data-pick-art="' + k + '" style="padding:2px 8px;font-size:11px;font-family:monospace;border:1px solid #1A1A1A;cursor:pointer;' + (k === activeArtKey ? 'background:#1A1A1A;color:#FFFFFF;' : 'background:#FFFFFF;') + '">0' + (idx + 1) + '</button>';
+              }).join('') + '</div>' +
+            '</div>' +
+            '<div class="swiss-exhibit">' +
+              '<div style="border:1px solid #1A1A1A;background:#FFFFFF;padding:8px;"><div style="aspect-ratio:3/2;overflow:hidden;">' + art.svg + '</div></div>' +
+              '<div style="border-top:2px solid #1A1A1A;padding-top:10px;font-size:12px;display:flex;flex-direction:column;gap:10px;">' +
+                '<div><div style="font-size:10px;font-family:monospace;color:#66635C;">TITLE</div><div class="swiss-serif" style="font-size:16px;font-weight:700;">' + art.title + '</div></div>' +
+                '<div><div style="font-size:10px;font-family:monospace;color:#66635C;">MODEL</div><div>' + selectedModel + '</div></div>' +
+                '<div><div style="font-size:10px;font-family:monospace;color:#66635C;">PROMPT</div><div style="color:#66635C;">' + art.prompt + '</div></div>' +
+                '<div style="display:flex;flex-direction:column;gap:6px;"><button type="button" style="padding:8px;border:1px solid #1A1A1A;background:#1A1A1A;color:#FFFFFF;font-size:12px;font-weight:600;cursor:pointer;">下載展覽圖檔（電腦）</button><button type="button" style="padding:8px;border:1px solid #1A1A1A;background:#FFFFFF;font-size:12px;font-weight:600;cursor:pointer;">儲存到照片（平板）</button></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderStage() {
+      var mount = document.getElementById('stageMount');
+      if (activeArch === 'split') mount.innerHTML = renderSplitPane();
+      else if (activeArch === 'dock') mount.innerHTML = renderFloatingDock();
+      else if (activeArch === 'stepper') mount.innerHTML = renderStepper();
+      else mount.innerHTML = renderSwissGrid();
+
+      mount.querySelectorAll('[data-pick-art]').forEach(function(el) {
+        el.addEventListener('click', function() { activeArtKey = el.getAttribute('data-pick-art'); renderStage(); });
+      });
+      mount.querySelectorAll('[data-pick-model]').forEach(function(el) {
+        el.addEventListener('click', function() { selectedModel = el.getAttribute('data-pick-model'); renderStage(); });
+      });
+      var sel = mount.querySelector('[data-model-select]');
+      if (sel) sel.addEventListener('change', function() { selectedModel = sel.value; renderStage(); });
+      mount.querySelectorAll('[data-style]').forEach(function(el) {
+        el.addEventListener('click', function() { selectedStyle = el.getAttribute('data-style'); renderStage(); });
+      });
+      mount.querySelectorAll('[data-kw]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var kw = el.getAttribute('data-kw');
+          var i = selectedKws.indexOf(kw);
+          if (i !== -1) selectedKws.splice(i, 1); else selectedKws.push(kw);
+          renderStage();
+        });
+      });
+      var pb = mount.querySelector('[data-prompt-box]');
+      if (pb) pb.addEventListener('input', function() { promptText = pb.value; });
+      mount.querySelectorAll('[data-action="expand-kw"]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var list = selectedKws.length ? selectedKws.join('、') : '橘色小貓';
+          promptText = '一幅結合「' + list + '」的兒童創意插畫，主體鮮明生動、光線溫暖柔和，畫面不要出現文字。';
+          renderStage();
+        });
+      });
+      mount.querySelectorAll('[data-action="generate-demo"]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var keys = Object.keys(ARTWORKS);
+          activeArtKey = keys[(keys.indexOf(activeArtKey) + 1) % keys.length];
+          renderStage();
+        });
+      });
+      mount.querySelectorAll('[data-step]').forEach(function(el) {
+        el.addEventListener('click', function() { stepperStep = Number(el.getAttribute('data-step')); renderStage(); });
+      });
+      mount.querySelectorAll('[data-step-nav]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var dir = el.getAttribute('data-step-nav');
+          if (dir === 'prev' && stepperStep > 1) stepperStep--;
+          else if (dir === 'next') {
+            if (stepperStep === 1) stepperStep = 2;
+            else if (stepperStep === 2) {
+              var keys = Object.keys(ARTWORKS);
+              activeArtKey = keys[(keys.indexOf(activeArtKey) + 1) % keys.length];
+              stepperStep = 3;
+            } else stepperStep = 1;
+          }
+          renderStage();
+        });
+      });
+    }
+
+    function renderAll() {
+      document.getElementById('modeTeachBtn').className = 'nav-btn ' + (simMode === 'teach' ? 'active' : '');
+      document.getElementById('modeQuickBtn').className = 'nav-btn ' + (simMode === 'quick' ? 'active' : '');
+      renderArchCards();
+      renderInfoBar();
+      renderStage();
+    }
+
+    document.getElementById('modeTeachBtn').addEventListener('click', function() { simMode = 'teach'; renderAll(); });
+    document.getElementById('modeQuickBtn').addEventListener('click', function() { simMode = 'quick'; renderAll(); });
+    renderAll();
+  </script>
+</body>
+</html>

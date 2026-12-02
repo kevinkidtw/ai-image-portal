@@ -53,6 +53,11 @@ function doGet(e) {
 
       var remainingToday = Math.max(0, config.dailyLimitGlobal - state.dailyGlobalCount);
       var deviceRemaining = Math.max(0, config.dailyLimitPerDevice - state.deviceDailyCount);
+      var models = Logic.getAvailableModels(config);
+      var defaultModel = (config.defaultModel && models.some(function(m) { return m.id === config.defaultModel; }))
+        ? config.defaultModel
+        : (models.length > 0 ? models[0].id : '');
+      var hasPromptHelperKey = Boolean(config.geminiApiKey && config.geminiApiKey.trim() !== '');
 
       return createJsonResponse({
         ok: true,
@@ -62,6 +67,11 @@ function doGet(e) {
           needCode: needCode,
           codeOk: codeOk,
           styles: styles,
+          models: models,
+          defaultModel: defaultModel,
+          promptHelper: {
+            enabled: Boolean(config.promptHelperEnabled && hasPromptHelperKey)
+          },
           remainingToday: remainingToday,
           deviceRemaining: deviceRemaining,
           cooldownSec: config.cooldownSec,
@@ -134,6 +144,11 @@ function doPost(e) {
     return handleGenerate(body, startTime);
   }
 
+  // 學生端關鍵字一鍵生成範例提示詞 (action === 'expandPrompt')
+  if (action === 'expandPrompt') {
+    return handleExpandPrompt(body, startTime);
+  }
+
   return createJsonResponse({
     ok: false,
     code: 'BAD_REQUEST',
@@ -155,6 +170,9 @@ function handleGenerate(body, startTime) {
   var dateKey = '';
   var config = null;
   var previousLastRequestTime = 0;
+  var selectedModel = null;
+  var usedProvider = '';
+  var usedModel = '';
 
   try {
     // 步驟 1: 驗證欄位（長度、mode、style 白名單、圖片大小 ≤ 4 MB base64）
@@ -194,11 +212,25 @@ function handleGenerate(body, startTime) {
     }
 
     try {
-      // 步驟 4: 讀取設定與計數 → 呼叫 Logic.decideQuota(state, config, now) 純函式
+      // 步驟 4: 讀取設定與計數 → 驗證模型白名單 → 呼叫 Logic.decideQuota(state, config, now) 純函式
       config = Store.getConfig();
       dateKey = Logic.dateKeyTaipei(new Date(), function(d) {
         return Utilities.formatDate(d, 'Asia/Taipei', 'yyyyMMdd');
       });
+
+      var modelRes = Logic.resolveSelectedModel(body.modelId, config);
+      if (!modelRes.valid) {
+        resultCode = 'BAD_REQUEST';
+        errorDetail = modelRes.error || 'Model not allowed';
+        return createJsonResponse({
+          ok: false,
+          code: 'BAD_REQUEST',
+          message: Logic.ERROR_MESSAGES.BAD_REQUEST
+        });
+      }
+      selectedModel = modelRes.model;
+      usedProvider = selectedModel.provider;
+      usedModel = selectedModel.id;
 
       var state = Store.getState(body.deviceId, dateKey);
       state.inputClassCode = body.classCode || '';
@@ -231,12 +263,12 @@ function handleGenerate(body, startTime) {
     var fullPrompt = Logic.buildPrompt(body.style, body.prompt, body.mode);
     var parseRes = null;
 
-    if (config.provider === 'openai') {
+    if (usedProvider === 'openai') {
       var blobBuilder = function(b64, mime, filename) {
         var decoded = Utilities.base64Decode(b64);
         return Utilities.newBlob(decoded, mime, filename);
       };
-      var openAiReq = Providers.buildOpenAIRequest(config.openaiApiKey, config.openaiModel, {
+      var openAiReq = Providers.buildOpenAIRequest(config.openaiApiKey, usedModel, {
         prompt: fullPrompt,
         mode: body.mode,
         image: body.image,
@@ -248,9 +280,22 @@ function handleGenerate(body, startTime) {
         return UrlFetchApp.fetch(url, opt);
       });
       parseRes = Providers.parseOpenAIResponse(openAiHttpResp.getContentText());
+    } else if (usedProvider === 'xai') {
+      var xaiReq = Providers.buildXAIRequest(config.xaiApiKey, usedModel, {
+        prompt: fullPrompt,
+        mode: body.mode,
+        image: body.image,
+        imageMime: body.imageMime,
+        quality: config.xaiQuality
+      });
+
+      var xaiHttpResp = Providers.fetchWithProvider(xaiReq, function(url, opt) {
+        return UrlFetchApp.fetch(url, opt);
+      });
+      parseRes = Providers.parseXAIResponse(xaiHttpResp.getContentText());
     } else {
       // 預設 Gemini
-      var geminiReq = Providers.buildGeminiRequest(config.geminiApiKey, config.geminiModel, {
+      var geminiReq = Providers.buildGeminiRequest(config.geminiApiKey, usedModel, {
         prompt: fullPrompt,
         mode: body.mode,
         image: body.image,
@@ -276,6 +321,7 @@ function handleGenerate(body, startTime) {
         data: {
           image: parseRes.image,
           mime: parseRes.mime || 'image/png',
+          model: usedModel,
           deviceRemaining: devRemain,
           remainingToday: globRemain,
           requestId: String(requestTimestamp || Date.now())
@@ -370,8 +416,260 @@ function handleGenerate(body, startTime) {
         prompt: body.prompt,
         resultCode: resultCode,
         durationMs: Date.now() - startTime,
-        provider: config.provider,
-        errorDetail: errorDetail
+        provider: usedProvider || config.provider,
+        errorDetail: errorDetail,
+        model: usedModel
+      }, config.logSheetId);
+    }
+  }
+}
+
+/**
+ * 處理學生關鍵字一鍵生成範例提示詞請求 (action === 'expandPrompt')
+ * 使用老師預先設定的輕量文字模型，不扣除生圖次數
+ * @param {Object} body
+ * @param {number} startTime
+ */
+function handleExpandPrompt(body, startTime) {
+  var lock = LockService.getScriptLock();
+  var resultCode = 'UNKNOWN';
+  var errorDetail = '';
+  var dateKey = '';
+  var config = null;
+  var usedModel = '';
+  var keywordsText = '';
+
+  try {
+    // 步驟 1: 驗證欄位
+    var valRes = Logic.validateExpandPromptRequest(body);
+    if (!valRes.valid) {
+      resultCode = 'BAD_REQUEST';
+      errorDetail = valRes.error || 'BAD_REQUEST';
+      return createJsonResponse({
+        ok: false,
+        code: 'BAD_REQUEST',
+        message: Logic.ERROR_MESSAGES.BAD_REQUEST
+      });
+    }
+
+    keywordsText = valRes.keywords.join('、');
+
+    // 步驟 2: 本地關鍵字安全過濾
+    for (var k = 0; k < valRes.keywords.length; k++) {
+      if (Logic.checkBlocked(valRes.keywords[k])) {
+        resultCode = 'BLOCKED_PROMPT';
+        errorDetail = 'Blocked keyword in expandPrompt';
+        return createJsonResponse({
+          ok: false,
+          code: 'BLOCKED_PROMPT',
+          message: Logic.ERROR_MESSAGES.BLOCKED_PROMPT
+        });
+      }
+    }
+
+    // 步驟 3: 取得鎖檢查開放狀態、通行碼、開關與提示詞小幫手獨立限額
+    var acquired = lock.tryLock(10000);
+    if (!acquired) {
+      resultCode = 'BUSY';
+      errorDetail = 'Lock acquisition timed out';
+      return createJsonResponse({
+        ok: false,
+        code: 'BUSY',
+        message: Logic.ERROR_MESSAGES.BUSY
+      });
+    }
+
+    try {
+      config = Store.getConfig();
+      dateKey = Logic.dateKeyTaipei(new Date(), function(d) {
+        return Utilities.formatDate(d, 'Asia/Taipei', 'yyyyMMdd');
+      });
+
+      if (config.serviceOpen !== true || !config.promptHelperEnabled) {
+        resultCode = 'CLOSED';
+        errorDetail = 'Service or promptHelper closed';
+        return createJsonResponse({
+          ok: false,
+          code: 'CLOSED',
+          message: Logic.ERROR_MESSAGES.CLOSED
+        });
+      }
+
+      if (config.openUntil) {
+        var untilTs = new Date(config.openUntil).getTime();
+        if (!isNaN(untilTs) && Date.now() >= untilTs) {
+          resultCode = 'CLOSED';
+          errorDetail = 'OPEN_UNTIL expired';
+          return createJsonResponse({
+            ok: false,
+            code: 'CLOSED',
+            message: Logic.ERROR_MESSAGES.CLOSED
+          });
+        }
+      }
+
+      var devShort = String(body.deviceId || '').substring(0, 8);
+      if (devShort && (config.blockedDevices || []).indexOf(devShort) !== -1) {
+        resultCode = 'DEVICE_BLOCKED';
+        errorDetail = 'Device blocked';
+        return createJsonResponse({
+          ok: false,
+          code: 'DEVICE_BLOCKED',
+          message: Logic.ERROR_MESSAGES.DEVICE_BLOCKED
+        });
+      }
+
+      var configuredCode = (config.classCode !== undefined && config.classCode !== null ? config.classCode : '').toString().trim();
+      if (configuredCode !== '') {
+        var inputCode = (body.classCode !== undefined && body.classCode !== null ? body.classCode : '').toString().trim();
+        if (inputCode !== configuredCode) {
+          resultCode = 'BAD_CODE';
+          errorDetail = 'Invalid classCode';
+          return createJsonResponse({
+            ok: false,
+            code: 'BAD_CODE',
+            message: Logic.ERROR_MESSAGES.BAD_CODE
+          });
+        }
+      }
+
+      if (!config.geminiApiKey || config.geminiApiKey.trim() === '') {
+        resultCode = 'PROVIDER_ERROR';
+        errorDetail = 'Missing GEMINI_API_KEY for promptHelper';
+        return createJsonResponse({
+          ok: false,
+          code: 'PROVIDER_ERROR',
+          message: Logic.ERROR_MESSAGES.PROVIDER_ERROR
+        });
+      }
+
+      var now = Date.now();
+      var helperState = Store.getPromptHelperState(body.deviceId, dateKey);
+      var cooldownSec = typeof config.promptHelperCooldownSec === 'number' ? config.promptHelperCooldownSec : 5;
+      if (helperState.lastRequestTime && cooldownSec > 0) {
+        var elapsedSec = (now - helperState.lastRequestTime) / 1000;
+        if (elapsedSec < cooldownSec) {
+          var remSec = Math.ceil(cooldownSec - elapsedSec);
+          resultCode = 'COOLDOWN';
+          errorDetail = 'Prompt helper cooldown';
+          return createJsonResponse({
+            ok: false,
+            code: 'COOLDOWN',
+            message: Logic.ERROR_MESSAGES.COOLDOWN.replace('{n}', remSec)
+          });
+        }
+      }
+
+      var dailyMax = typeof config.promptHelperDailyPerDevice === 'number' ? config.promptHelperDailyPerDevice : 30;
+      if (helperState.deviceDailyCount >= dailyMax) {
+        resultCode = 'DEVICE_LIMIT';
+        errorDetail = 'Prompt helper device limit reached';
+        return createJsonResponse({
+          ok: false,
+          code: 'DEVICE_LIMIT',
+          message: Logic.ERROR_MESSAGES.DEVICE_LIMIT.replace('{n}', dailyMax)
+        });
+      }
+
+      usedModel = config.promptHelperModel || 'gemini-3.5-flash-lite';
+      Store.savePromptHelperUsage(body.deviceId, dateKey, helperState.deviceDailyCount + 1, now);
+    } finally {
+      // ★呼叫 AI 期間絕對不能持有鎖
+      lock.releaseLock();
+    }
+
+    // 步驟 4: 呼叫文字模型生成範例提示詞
+    var styleLabel = '';
+    if (body.style) {
+      for (var sIdx = 0; sIdx < Logic.STYLES.length; sIdx++) {
+        if (Logic.STYLES[sIdx].id === body.style) {
+          styleLabel = Logic.STYLES[sIdx].label;
+          break;
+        }
+      }
+    }
+
+    var instruction = Logic.buildExpandPromptInstruction(valRes.keywords, valRes.level, styleLabel);
+    var textReq = Providers.buildGeminiTextRequest(config.geminiApiKey, usedModel, {
+      prompt: instruction
+    });
+    var textHttpResp = Providers.fetchWithProvider(textReq, function(url, opt) {
+      return UrlFetchApp.fetch(url, opt);
+    });
+    var parseRes = Providers.parseGeminiTextResponse(textHttpResp.getContentText());
+
+    // 步驟 5: 清理與安全覆核結果
+    if (parseRes && parseRes.ok && parseRes.text) {
+      var cleanText = String(parseRes.text).replace(/[<>]/g, '').trim();
+      var maxLenMap = { middle: 120, upper: 300, junior: 600 };
+      var maxLen = maxLenMap[valRes.level] || 300;
+      if (cleanText.length > maxLen) {
+        cleanText = cleanText.substring(0, maxLen).trim();
+      }
+
+      if (!cleanText || Logic.checkBlocked(cleanText)) {
+        resultCode = 'SAFETY_BLOCKED';
+        errorDetail = 'Generated prompt blocked by safety check';
+        return createJsonResponse({
+          ok: false,
+          code: 'SAFETY_BLOCKED',
+          message: Logic.ERROR_MESSAGES.SAFETY_BLOCKED
+        });
+      }
+
+      resultCode = 'SUCCESS';
+      return createJsonResponse({
+        ok: true,
+        data: {
+          prompt: cleanText,
+          model: usedModel
+        }
+      });
+    }
+
+    if (parseRes && parseRes.code === 'SAFETY_BLOCKED') {
+      resultCode = 'SAFETY_BLOCKED';
+      errorDetail = parseRes.reason || parseRes.error || 'Safety blocked';
+      return createJsonResponse({
+        ok: false,
+        code: 'SAFETY_BLOCKED',
+        message: Logic.ERROR_MESSAGES.SAFETY_BLOCKED
+      });
+    }
+
+    resultCode = 'PROVIDER_ERROR';
+    errorDetail = (parseRes && (parseRes.error || parseRes.reason)) ? (parseRes.error || parseRes.reason) : 'Provider error';
+    return createJsonResponse({
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      message: Logic.ERROR_MESSAGES.PROVIDER_ERROR
+    });
+
+  } catch (err) {
+    console.error('expandPrompt exception: ' + err.stack);
+    resultCode = 'PROVIDER_ERROR';
+    errorDetail = err.message || String(err);
+    return createJsonResponse({
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      message: Logic.ERROR_MESSAGES.PROVIDER_ERROR
+    });
+  } finally {
+    if (!config) {
+      try { config = Store.getConfig(); } catch (cfgErr) { config = null; }
+    }
+    if (config && config.logSheetId) {
+      Store.logRequest({
+        timestamp: new Date().toISOString(),
+        deviceId: body.deviceId,
+        mode: 'prompt_helper',
+        style: body.style || '',
+        prompt: keywordsText || '',
+        resultCode: resultCode,
+        durationMs: Date.now() - startTime,
+        provider: 'gemini',
+        errorDetail: errorDetail,
+        model: usedModel || config.promptHelperModel || 'gemini-3.5-flash-lite'
       }, config.logSheetId);
     }
   }

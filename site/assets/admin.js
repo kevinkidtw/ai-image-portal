@@ -40,13 +40,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // 金鑰狀態與設定表單
   var geminiStatusBadge = document.getElementById('geminiStatusBadge');
+  var xaiStatusBadge = document.getElementById('xaiStatusBadge');
   var openaiStatusBadge = document.getElementById('openaiStatusBadge');
   var inputDailyGlobal = document.getElementById('inputDailyGlobal');
   var inputDailyDevice = document.getElementById('inputDailyDevice');
   var inputCooldown = document.getElementById('inputCooldown');
   var inputMaxConcurrent = document.getElementById('inputMaxConcurrent');
   var inputProvider = document.getElementById('inputProvider');
+  var inputDefaultModel = document.getElementById('inputDefaultModel');
+  var inputPromptHelperModel = document.getElementById('inputPromptHelperModel');
   var inputAllowPhoto = document.getElementById('inputAllowPhoto');
+  var inputPromptHelperEnabled = document.getElementById('inputPromptHelperEnabled');
+  var allowedModelsContainer = document.getElementById('allowedModelsContainer');
   var saveConfigBtn = document.getElementById('saveConfigBtn');
   var saveConfigMsg = document.getElementById('saveConfigMsg');
 
@@ -231,25 +236,28 @@ document.addEventListener('DOMContentLoaded', function() {
   function renderStudentUrls() {
     var loc = window.location;
     var path = loc.pathname;
-    var base = loc.origin;
+    var basePrefix = loc.origin;
     if (path.endsWith('admin.html')) {
-      base += path.substring(0, path.length - 'admin.html'.length) + 'index.html';
+      basePrefix += path.substring(0, path.length - 'admin.html'.length);
     } else if (path.endsWith('/')) {
-      base += path + 'index.html';
+      basePrefix += path;
     } else {
       var lastSlash = path.lastIndexOf('/');
       if (lastSlash !== -1) {
-        base += path.substring(0, lastSlash + 1) + 'index.html';
+        basePrefix += path.substring(0, lastSlash + 1);
       } else {
-        base += '/index.html';
+        basePrefix += '/';
       }
     }
+    var base = basePrefix + 'index.html';
     var mEl = document.getElementById('urlMiddle');
     var uEl = document.getElementById('urlUpper');
     var jEl = document.getElementById('urlJunior');
+    var qEl = document.getElementById('urlQuick');
     if (mEl) mEl.textContent = base + '?level=middle';
     if (uEl) uEl.textContent = base + '?level=upper';
     if (jEl) jEl.textContent = base + '?level=junior';
+    if (qEl) qEl.textContent = basePrefix + 'quick.html';
   }
 
   document.querySelectorAll('.copy-url-btn').forEach(function(btn) {
@@ -295,6 +303,86 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // 4. 設定表單
+  function isProviderKeyReady(c, provider) {
+    if (provider === 'gemini') return Boolean(c.hasGeminiKey);
+    if (provider === 'xai') return Boolean(c.hasXaiKey);
+    if (provider === 'openai') return Boolean(c.hasOpenAIKey);
+    return false;
+  }
+
+  function refreshDefaultModelSelect(c) {
+    if (!inputDefaultModel) return;
+    var catalog = c.modelCatalog || [];
+    var checkedIds = [];
+    if (allowedModelsContainer) {
+      allowedModelsContainer.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb) {
+        checkedIds.push(cb.value);
+      });
+    }
+
+    var currentVal = inputDefaultModel.value || c.defaultModel || '';
+    inputDefaultModel.innerHTML = '';
+
+    var autoOpt = document.createElement('option');
+    autoOpt.value = '';
+    autoOpt.textContent = '自動選擇第一個可用模型';
+    inputDefaultModel.appendChild(autoOpt);
+
+    catalog.forEach(function(m) {
+      if (!isProviderKeyReady(c, m.provider)) return;
+      if (checkedIds.length > 0 && checkedIds.indexOf(m.id) === -1) return;
+      var opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.label + ' [' + m.id + ']';
+      inputDefaultModel.appendChild(opt);
+    });
+
+    if (currentVal && Array.prototype.some.call(inputDefaultModel.options, function(o) { return o.value === currentVal; })) {
+      inputDefaultModel.value = currentVal;
+    } else {
+      inputDefaultModel.value = '';
+    }
+  }
+
+  function renderAllowedModelsChecklist(c) {
+    if (!allowedModelsContainer) return;
+    allowedModelsContainer.innerHTML = '';
+    var catalog = c.modelCatalog || [];
+    var allowed = Array.isArray(c.allowedModels) ? c.allowedModels : [];
+
+    catalog.forEach(function(m) {
+      var hasKey = isProviderKeyReady(c, m.provider);
+      var labelEl = document.createElement('label');
+      labelEl.className = 'admin-model-option' + (hasKey ? '' : ' disabled');
+
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = m.id;
+      cb.disabled = !hasKey;
+      cb.checked = hasKey && allowed.indexOf(m.id) !== -1;
+      cb.addEventListener('change', function() {
+        refreshDefaultModelSelect(c);
+      });
+      labelEl.appendChild(cb);
+
+      var infoDiv = document.createElement('div');
+      var titleDiv = document.createElement('div');
+      titleDiv.className = 'admin-model-title';
+      titleDiv.textContent = m.label;
+      infoDiv.appendChild(titleDiv);
+
+      var subDiv = document.createElement('div');
+      subDiv.className = 'admin-model-sub';
+      subDiv.textContent = m.id + (hasKey ? ('・' + m.desc) : '（未設定此供應商金鑰）');
+      infoDiv.appendChild(subDiv);
+
+      labelEl.appendChild(infoDiv);
+      allowedModelsContainer.appendChild(labelEl);
+    });
+
+    refreshDefaultModelSelect(c);
+  }
+
   function renderConfigForm() {
     var c = state.config;
     if (!c) return;
@@ -305,18 +393,38 @@ document.addEventListener('DOMContentLoaded', function() {
     inputMaxConcurrent.value = c.maxConcurrent;
     inputProvider.value = c.provider || 'gemini';
     inputAllowPhoto.checked = c.allowPhoto !== false;
+    if (inputPromptHelperEnabled) {
+      inputPromptHelperEnabled.checked = c.promptHelperEnabled !== false;
+    }
+    if (inputPromptHelperModel) {
+      inputPromptHelperModel.value = c.promptHelperModel || 'gemini-3.5-flash-lite';
+    }
 
     // 金鑰設定狀態徽章（絕不顯示金鑰內容）
     geminiStatusBadge.textContent = c.hasGeminiKey ? 'Gemini 已設定' : 'Gemini 未設定';
     geminiStatusBadge.className = 'badge-tag ' + (c.hasGeminiKey ? 'success' : 'fail');
 
+    if (xaiStatusBadge) {
+      xaiStatusBadge.textContent = c.hasXaiKey ? 'xAI 已設定' : 'xAI 未設定';
+      xaiStatusBadge.className = 'badge-tag ' + (c.hasXaiKey ? 'success' : 'fail');
+    }
+
     openaiStatusBadge.textContent = c.hasOpenAIKey ? 'OpenAI 已設定' : 'OpenAI 未設定';
     openaiStatusBadge.className = 'badge-tag ' + (c.hasOpenAIKey ? 'success' : 'fail');
+
+    renderAllowedModelsChecklist(c);
   }
 
   if (saveConfigBtn) {
     saveConfigBtn.addEventListener('click', function() {
       saveConfigMsg.style.display = 'none';
+
+      var selectedModels = [];
+      if (allowedModelsContainer) {
+        allowedModelsContainer.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb) {
+          selectedModels.push(cb.value);
+        });
+      }
 
       var updates = {
         dailyLimitGlobal: parseInt(inputDailyGlobal.value, 10),
@@ -324,7 +432,11 @@ document.addEventListener('DOMContentLoaded', function() {
         cooldownSec: parseInt(inputCooldown.value, 10),
         maxConcurrent: parseInt(inputMaxConcurrent.value, 10),
         provider: inputProvider.value,
-        allowPhoto: Boolean(inputAllowPhoto.checked)
+        allowPhoto: Boolean(inputAllowPhoto.checked),
+        allowedModels: selectedModels,
+        defaultModel: inputDefaultModel ? inputDefaultModel.value : '',
+        promptHelperEnabled: inputPromptHelperEnabled ? Boolean(inputPromptHelperEnabled.checked) : true,
+        promptHelperModel: inputPromptHelperModel ? inputPromptHelperModel.value.trim() : 'gemini-3.5-flash-lite'
       };
 
       ApiClient.adminRequest('admin.setConfig', updates).then(function(res) {
@@ -353,7 +465,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (logs.length === 0) {
         var emptyTr = document.createElement('tr');
         var emptyTd = document.createElement('td');
-        emptyTd.colSpan = 9;
+        emptyTd.colSpan = 10;
         emptyTd.style.textAlign = 'center';
         emptyTd.style.color = 'var(--text-muted)';
         emptyTd.textContent = '目前尚無生圖紀錄';
@@ -386,15 +498,26 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // 3. 模式
         var tdMode = document.createElement('td');
-        tdMode.textContent = r.mode === 'photo' ? '照片' : '文字';
+        if (r.mode === 'photo') {
+          tdMode.textContent = '照片';
+        } else if (r.mode === 'prompt_helper') {
+          tdMode.textContent = '提示詞AI';
+        } else {
+          tdMode.textContent = '文字';
+        }
         tr.appendChild(tdMode);
 
-        // 4. 風格
+        // 4. 模型
+        var tdModel = document.createElement('td');
+        tdModel.textContent = r.model || r.provider || '-';
+        tr.appendChild(tdModel);
+
+        // 5. 風格
         var tdStyle = document.createElement('td');
         tdStyle.textContent = r.style || '';
         tr.appendChild(tdStyle);
 
-        // 5. 學生描述 (XSS 防護：純 textContent，防護 <img onerror=...>)
+        // 6. 學生描述 (XSS 防護：純 textContent，防護 <img onerror=...>)
         var tdPrompt = document.createElement('td');
         tdPrompt.style.maxWidth = '240px';
         tdPrompt.style.overflow = 'hidden';
@@ -403,7 +526,7 @@ document.addEventListener('DOMContentLoaded', function() {
         tdPrompt.textContent = r.prompt || '';
         tr.appendChild(tdPrompt);
 
-        // 6. 結果代碼
+        // 7. 結果代碼
         var tdCode = document.createElement('td');
         var badgeSpan = document.createElement('span');
         var badgeClass = 'success';
@@ -417,7 +540,7 @@ document.addEventListener('DOMContentLoaded', function() {
         tdCode.appendChild(badgeSpan);
         tr.appendChild(tdCode);
 
-        // 7. 建議修 8: 錯誤細節 (前 40 字，完整內容在 title)
+        // 8. 建議修 8: 錯誤細節 (前 40 字，完整內容在 title)
         var tdErr = document.createElement('td');
         tdErr.style.maxWidth = '180px';
         tdErr.style.overflow = 'hidden';
@@ -427,12 +550,12 @@ document.addEventListener('DOMContentLoaded', function() {
         tdErr.textContent = errDetailText.length > 40 ? errDetailText.substring(0, 40) + '…' : errDetailText;
         tr.appendChild(tdErr);
 
-        // 8. 耗時
+        // 9. 耗時
         var tdDuration = document.createElement('td');
         tdDuration.textContent = r.durationMs ? r.durationMs + 'ms' : '-';
         tr.appendChild(tdDuration);
 
-        // 9. 操作按鈕
+        // 10. 操作按鈕
         var tdAction = document.createElement('td');
         var isBlocked = (state.config.blockedDevices || []).indexOf(r.deviceIdShort) !== -1;
         var btn = document.createElement('button');

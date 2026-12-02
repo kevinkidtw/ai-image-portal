@@ -67,14 +67,51 @@ var ImageHelper = {
   },
 
   /**
-   * 在圖片右下角加上「AI 生成」浮水印，並觸發瀏覽器下載
+   * 判斷是否為平板或手機裝置（含 iPadOS 預設回報 Macintosh 的觸控平板）
+   * @returns {boolean}
+   */
+  isTabletOrMobile: function() {
+    if (typeof navigator === 'undefined') return false;
+    var ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod|Android/i.test(ua)) {
+      return true;
+    }
+    if (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1) {
+      return true;
+    }
+    return false;
+  },
+
+  /**
+   * 繪製圓角矩形（相容舊版 Safari 無 ctx.roundRect 之情況）
+   */
+  drawRoundedRect: function(ctx, x, y, width, height, radius) {
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, width, height, radius);
+      return;
+    }
+    var r = Math.min(radius, width / 2, height / 2);
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + width - r, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+    ctx.lineTo(x + width, y + height - r);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    ctx.lineTo(x + r, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  },
+
+  /**
+   * 將圖片加上右下角「AI 生成」浮水印並輸出 Canvas
    * @param {string} imageBase64OrDataUrl
    * @param {string} [mime='image/png']
-   * @param {string} [filename='ai-drawing.png']
+   * @returns {Promise<HTMLCanvasElement>}
    */
-  downloadWithWatermark: function(imageBase64OrDataUrl, mime, filename) {
+  renderWatermarkedCanvas: function(imageBase64OrDataUrl, mime) {
+    var self = this;
     mime = mime || 'image/png';
-    filename = filename || 'ai-drawing.png';
 
     var src = imageBase64OrDataUrl.indexOf('data:') === 0
       ? imageBase64OrDataUrl
@@ -115,7 +152,7 @@ var ImageHelper = {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
         ctx.beginPath();
         var radius = Math.round(badgeHeight / 2);
-        ctx.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, radius);
+        self.drawRoundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, radius);
         ctx.fill();
 
         // 浮水印白色文字
@@ -125,17 +162,98 @@ var ImageHelper = {
         ctx.fillText(text, badgeX + paddingX, badgeY + badgeHeight / 2);
         ctx.restore();
 
-        // 3. 匯出並下載
-        var downloadUrl = canvas.toDataURL('image/png');
-        var link = document.createElement('a');
-        link.download = filename;
-        link.href = downloadUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        resolve(downloadUrl);
+        resolve(canvas);
       };
       img.src = src;
+    });
+  },
+
+  /**
+   * 觸發瀏覽器下載 Data URL 或 Blob URL
+   */
+  triggerBrowserDownload: function(url, filename) {
+    var link = document.createElement('a');
+    link.download = filename;
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  },
+
+  /**
+   * 在圖片右下角加上「AI 生成」浮水印，並觸發瀏覽器下載（電腦版）
+   * @param {string} imageBase64OrDataUrl
+   * @param {string} [mime='image/png']
+   * @param {string} [filename='ai-drawing.png']
+   */
+  downloadWithWatermark: function(imageBase64OrDataUrl, mime, filename) {
+    var self = this;
+    filename = filename || 'ai-drawing.png';
+
+    return this.renderWatermarkedCanvas(imageBase64OrDataUrl, mime).then(function(canvas) {
+      var downloadUrl = canvas.toDataURL('image/png');
+      self.triggerBrowserDownload(downloadUrl, filename);
+      return downloadUrl;
+    });
+  },
+
+  /**
+   * 平板／手機專用：加上浮水印後優先呼叫原生分享面板存到照片相簿，不支援時自動退回下載
+   * @param {string} imageBase64OrDataUrl
+   * @param {string} [mime='image/png']
+   * @param {string} [filename='ai-drawing.png']
+   * @returns {Promise<{method: 'share'|'cancelled'|'fallback-download'}>}
+   */
+  saveToPhotosWithWatermark: function(imageBase64OrDataUrl, mime, filename) {
+    var self = this;
+    filename = filename || 'ai-drawing.png';
+
+    return this.renderWatermarkedCanvas(imageBase64OrDataUrl, mime).then(function(canvas) {
+      return new Promise(function(resolve) {
+        if (typeof canvas.toBlob !== 'function') {
+          var fallbackUrl = canvas.toDataURL('image/png');
+          self.triggerBrowserDownload(fallbackUrl, filename);
+          resolve({ method: 'fallback-download' });
+          return;
+        }
+
+        canvas.toBlob(function(blob) {
+          if (!blob) {
+            var dataUrl = canvas.toDataURL('image/png');
+            self.triggerBrowserDownload(dataUrl, filename);
+            resolve({ method: 'fallback-download' });
+            return;
+          }
+
+          var file = (typeof File === 'function')
+            ? new File([blob], filename, { type: 'image/png' })
+            : null;
+
+          if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({
+              files: [file],
+              title: '我的 AI 畫作'
+            }).then(function() {
+              resolve({ method: 'share' });
+            }).catch(function(err) {
+              if (err && err.name === 'AbortError') {
+                resolve({ method: 'cancelled' });
+              } else {
+                var objUrl = URL.createObjectURL(blob);
+                self.triggerBrowserDownload(objUrl, filename);
+                setTimeout(function() { URL.revokeObjectURL(objUrl); }, 5000);
+                resolve({ method: 'fallback-download' });
+              }
+            });
+            return;
+          }
+
+          var dlUrl = URL.createObjectURL(blob);
+          self.triggerBrowserDownload(dlUrl, filename);
+          setTimeout(function() { URL.revokeObjectURL(dlUrl); }, 5000);
+          resolve({ method: 'fallback-download' });
+        }, 'image/png');
+      });
     });
   },
 

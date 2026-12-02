@@ -21,7 +21,7 @@ describe('Providers.gs 單元測試', () => {
   // -------------------------------------------------------------
   describe('buildGeminiRequest', () => {
     const apiKey = 'AIzaSyFakeKey1234567890';
-    const model = 'gemini-3.1-flash-image';
+    const model = 'gemini-nano-banana-2.1';
 
     test('文字模式組裝正確，且金鑰絕不出現在 URL 中', () => {
       const options = {
@@ -44,7 +44,10 @@ describe('Providers.gs 單元測試', () => {
       assert.strictEqual(body.contents.length, 1);
       assert.strictEqual(body.contents[0].parts.length, 1);
       assert.strictEqual(body.contents[0].parts[0].text, options.prompt);
-      assert.deepStrictEqual(body.generationConfig.responseModalities, ['TEXT', 'IMAGE']);
+      assert.deepStrictEqual(body.generationConfig, {
+        responseModalities: ['IMAGE'],
+        imageConfig: { imageSize: '1K' }
+      });
 
       // 檢查 safetySettings
       assert.strictEqual(body.safetySettings.length, 4);

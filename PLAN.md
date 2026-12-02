@@ -124,8 +124,9 @@ AI生圖入口網站/
 
 | action | 方法 | 請求欄位 | 回應 `data` |
 |---|---|---|---|
-| `status` | GET | `classCode`（選填）、`deviceId` | `{ open, openUntil, needCode, codeOk, styles:[{id,label,emoji}], remainingToday, deviceRemaining, cooldownSec, mode:{text:true, photo:true} }` |
-| `generate` | POST | `classCode`, `deviceId`, `mode`(`text`/`photo`), `style`（白名單，含 `free` 自訂風格與 7 種預設風格）, `prompt`（上限 600 字元）, `image`(base64，photo 模式才有), `imageMime` | `{ image(base64), mime, deviceRemaining, remainingToday, requestId }` |
+| `status` | GET | `classCode`（選填）、`deviceId` | `{ open, openUntil, needCode, codeOk, styles:[{id,label,emoji}], models:[{id,provider,label,desc,supportsPhoto}], defaultModel, promptHelper:{enabled}, remainingToday, deviceRemaining, cooldownSec, mode:{text:true, photo:true} }` |
+| `generate` | POST | `classCode`, `deviceId`, `mode`(`text`/`photo`), `style`（白名單，含 `free` 自訂風格與 7 種預設風格）, `modelId`（選填，須在老師核准白名單內）, `prompt`（上限 600 字元）, `image`(base64，photo 模式才有), `imageMime` | `{ image(base64), mime, model, deviceRemaining, remainingToday, requestId }` |
+| `expandPrompt` | POST | `classCode`, `deviceId`, `keywords`（1–10 個關鍵字）, `level`（`middle`/`upper`/`junior`）, `style`（選填） | `{ prompt, model }`（呼叫預先設定之輕量文字 AI，不扣除生圖額度） |
 
 ### 3-3 老師端 action（全部 POST，全部要 `adminPassword`）
 
@@ -133,7 +134,7 @@ AI生圖入口網站/
 |---|---|
 | `admin.login` | 驗證密碼，回傳目前所有設定與今日統計 |
 | `admin.setOpen` | `{ open:boolean, minutes?:number }` 開放／關閉；有 `minutes` 就設定到期自動關閉 |
-| `admin.setConfig` | 改 `classCode`、`dailyLimitGlobal`、`dailyLimitPerDevice`、`cooldownSec`、`maxConcurrent`、`provider`、`allowPhoto` |
+| `admin.setConfig` | 改 `classCode`、`dailyLimitGlobal`、`dailyLimitPerDevice`、`cooldownSec`、`maxConcurrent`、`provider`、`allowPhoto`、`allowedModels`、`defaultModel`、`promptHelperEnabled`、`promptHelperModel` |
 | `admin.newClassCode` | 伺服器隨機產生 4 碼數字通行碼並回傳 |
 | `admin.logs` | `{ limit≤100 }` 讀最近 N 筆紀錄 |
 | `admin.blockDevice` / `admin.unblockDevice` | 封鎖／解除某裝置 |
@@ -232,12 +233,21 @@ generate 流程：
 
 | Key | 預設 | 說明 |
 |---|---|---|
-| `PROVIDER` | `gemini` | `gemini` 或 `openai` |
+| `PROVIDER` | `gemini` | `gemini`、`xai` 或 `openai` |
 | `GEMINI_API_KEY` | （老師手動填） | |
-| `GEMINI_MODEL` | `gemini-3.1-flash-image` | 2026-10-07 已查證為 Stable。呼叫方式維持 `generateContent`（官方標為 legacy 但仍完整支援）|
+| `GEMINI_MODEL` | `gemini-nano-banana-2.1` | 2026-12-02 查證 `aistudio.google.com/docs`：原 `gemini-3.1-flash-image` 於 2026-10-06 標為 deprecated，改用 GA 模型 `gemini-nano-banana-2.1`（每張 1K 約 US$0.0336）。呼叫方式維持 `generateContent` |
 | `OPENAI_API_KEY` | （選填） | |
 | `OPENAI_MODEL` | `gpt-image-1` | 2026-10-07 已查證在允許清單中；參考網站用的是 `gpt-image-2`。**GPT image 模型不支援 `response_format`，不要送** |
 | `OPENAI_QUALITY` | `low` | 省錢 |
+| `XAI_API_KEY` | （選填） | xAI API 金鑰 |
+| `XAI_MODEL` | `grok-imagine-image` | 2026-11-26 查證 `docs.x.ai`：支援 `grok-imagine-image`、`grok-imagine-image-2.0` |
+| `XAI_QUALITY` | `low` | 僅 `grok-imagine-image-2.0` 支援（`low` / `medium` / `auto`） |
+| `ALLOWED_MODELS` | `[]` | JSON 陣列，老師核准開放給學生挑選的模型 ID 白名單（空陣列時退回單一預設模型） |
+| `DEFAULT_MODEL` | 空字串 | 學生端預設選取的模型 ID |
+| `PROMPT_HELPER_ENABLED` | `true` | 是否開放「挑選關鍵字 → AI 一鍵生成範例提示詞」 |
+| `PROMPT_HELPER_MODEL` | `gemini-3.5-flash-lite` | 2026-12-02 查證 `aistudio.google.com/docs`：`gemini-2.5-flash-lite` 自 2026-09-18 起僅開放給曾用過的帳號，改用 `gemini-3.5-flash-lite` |
+| `PROMPT_HELPER_COOLDOWN_SEC` | `5` | 提示詞小幫手每台裝置冷卻秒數 |
+| `PROMPT_HELPER_DAILY_PER_DEVICE` | `30` | 提示詞小幫手每台裝置每日上限（不扣生圖次數） |
 | `ADMIN_PASSWORD_HASH` / `ADMIN_PASSWORD_SALT` | 由 `setAdminPassword()` 寫入 | |
 | `CLASS_CODE` | 空字串 | 空字串＝不需要通行碼 |
 | `SERVICE_OPEN` | `false` | **預設關閉** |

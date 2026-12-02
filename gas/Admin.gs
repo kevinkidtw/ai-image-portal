@@ -80,6 +80,13 @@ var Admin = {
       geminiModel: config.geminiModel,
       openaiModel: config.openaiModel,
       openaiQuality: config.openaiQuality,
+      xaiModel: config.xaiModel,
+      xaiQuality: config.xaiQuality,
+      allowedModels: config.allowedModels || [],
+      defaultModel: config.defaultModel || '',
+      promptHelperEnabled: config.promptHelperEnabled !== false,
+      promptHelperModel: config.promptHelperModel || 'gemini-3.5-flash-lite',
+      modelCatalog: Logic.MODEL_CATALOG || [],
       classCode: config.classCode,
       serviceOpen: config.serviceOpen,
       openUntil: config.openUntil,
@@ -91,7 +98,8 @@ var Admin = {
       costPerImageUsd: config.costPerImageUsd,
       blockedDevices: config.blockedDevices,
       hasGeminiKey: Boolean(config.geminiApiKey && config.geminiApiKey.trim() !== ''),
-      hasOpenAIKey: Boolean(config.openaiApiKey && config.openaiApiKey.trim() !== '')
+      hasOpenAIKey: Boolean(config.openaiApiKey && config.openaiApiKey.trim() !== ''),
+      hasXaiKey: Boolean(config.xaiApiKey && config.xaiApiKey.trim() !== '')
     };
   },
 
@@ -126,7 +134,13 @@ var Admin = {
       for (var i = 0; i < values.length; i++) {
         var row = values[i];
         var rowDate = row[0];
+        var rowMode = String(row[2] || '');
         var rowResult = String(row[5] || '');
+
+        // 提示詞小幫手請求不計入每日生圖張數與費用統計
+        if (rowMode === 'prompt_helper') {
+          continue;
+        }
 
         var rowDateKey = '';
         if (rowDate) {
@@ -235,10 +249,59 @@ var Admin = {
         }
 
         if (body.provider !== undefined) {
-          if (body.provider !== 'gemini' && body.provider !== 'openai') {
+          if (body.provider !== 'gemini' && body.provider !== 'openai' && body.provider !== 'xai') {
             return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
           }
           configUpdates.provider = body.provider;
+        }
+
+        if (body.allowedModels !== undefined) {
+          if (!Array.isArray(body.allowedModels)) {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          var validModelIds = {};
+          for (var mIdx = 0; mIdx < Logic.MODEL_CATALOG.length; mIdx++) {
+            validModelIds[Logic.MODEL_CATALOG[mIdx].id] = true;
+          }
+          var cleanAllowed = [];
+          for (var aIdx = 0; aIdx < body.allowedModels.length; aIdx++) {
+            var mid = body.allowedModels[aIdx];
+            if (typeof mid !== 'string' || !validModelIds[mid]) {
+              return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+            }
+            if (cleanAllowed.indexOf(mid) === -1) {
+              cleanAllowed.push(mid);
+            }
+          }
+          configUpdates.allowedModels = cleanAllowed;
+        }
+
+        if (body.defaultModel !== undefined) {
+          if (typeof body.defaultModel !== 'string') {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          var trimmedDefault = body.defaultModel.trim();
+          if (trimmedDefault !== '') {
+            var isKnownModel = Logic.MODEL_CATALOG.some(function(item) { return item.id === trimmedDefault; });
+            if (!isKnownModel) {
+              return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+            }
+          }
+          configUpdates.defaultModel = trimmedDefault;
+        }
+
+        if (body.promptHelperEnabled !== undefined) {
+          if (typeof body.promptHelperEnabled !== 'boolean') {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.promptHelperEnabled = body.promptHelperEnabled;
+        }
+
+        if (body.promptHelperModel !== undefined) {
+          if (typeof body.promptHelperModel !== 'string' || !/^[A-Za-z0-9._-]{3,64}$/.test(body.promptHelperModel.trim())) {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.promptHelperModel = body.promptHelperModel.trim();
         }
 
         if (body.allowPhoto !== undefined) {
@@ -283,7 +346,7 @@ var Admin = {
             if (lastRow > 1) {
               var startRow = Math.max(2, lastRow - limit + 1);
               var numRows = lastRow - startRow + 1;
-              var rows = sheet.getRange(startRow, 1, numRows, 9).getValues();
+              var rows = sheet.getRange(startRow, 1, numRows, 10).getValues();
               for (var j = rows.length - 1; j >= 0; j--) {
                 var r = rows[j];
                 logs.push({
@@ -295,7 +358,8 @@ var Admin = {
                   resultCode: r[5],
                   durationMs: r[6],
                   provider: r[7],
-                  errorDetail: r[8] || ''
+                  errorDetail: r[8] || '',
+                  model: r[9] || ''
                 });
               }
             }

@@ -116,6 +116,30 @@ var ApiClient = {
   // 學生端 API
   // ==============================================================
 
+  MOCK_MODELS: [
+    {
+      id: 'gemini-3.1-flash-lite-image',
+      provider: 'gemini',
+      label: '極速畫家（Gemini Flash Lite）',
+      desc: '速度最快、最省額度，適合練習發想',
+      supportsPhoto: true
+    },
+    {
+      id: 'gemini-nano-banana-2.1',
+      provider: 'gemini',
+      label: '標準畫家（Nano Banana 2.1）',
+      desc: '速度與畫質均衡，課堂預設推薦',
+      supportsPhoto: true
+    },
+    {
+      id: 'grok-imagine-image',
+      provider: 'xai',
+      label: '創意畫家（xAI Grok）',
+      desc: '風格鮮明、經濟實惠',
+      supportsPhoto: true
+    }
+  ],
+
   /**
    * 查詢系統服務狀態
    * @param {string} [classCode='']
@@ -136,6 +160,9 @@ var ApiClient = {
             needCode: false,
             codeOk: true,
             styles: self.STYLES,
+            models: self.MOCK_MODELS,
+            defaultModel: 'gemini-nano-banana-2.1',
+            promptHelper: { enabled: true },
             remainingToday: 0,
             deviceRemaining: 0,
             cooldownSec: 20,
@@ -153,6 +180,9 @@ var ApiClient = {
             needCode: true,
             codeOk: false,
             styles: self.STYLES,
+            models: self.MOCK_MODELS,
+            defaultModel: 'gemini-nano-banana-2.1',
+            promptHelper: { enabled: true },
             remainingToday: 180,
             deviceRemaining: 10,
             cooldownSec: 5,
@@ -170,6 +200,9 @@ var ApiClient = {
           needCode: false,
           codeOk: true,
           styles: self.STYLES,
+          models: self.MOCK_MODELS,
+          defaultModel: 'gemini-nano-banana-2.1',
+          promptHelper: { enabled: true },
           remainingToday: 180,
           deviceRemaining: 10,
           cooldownSec: 5,
@@ -187,7 +220,7 @@ var ApiClient = {
 
   /**
    * 請求生成 AI 圖片
-   * @param {Object} params - { mode, style, prompt, image, imageMime, classCode }
+   * @param {Object} params - { mode, style, prompt, image, imageMime, classCode, modelId }
    * @returns {Promise<{ok: boolean, data?: Object, code?: string, message?: string}>}
    */
   generate: function(params) {
@@ -220,6 +253,7 @@ var ApiClient = {
             data: {
               image: fakeBase64,
               mime: 'image/png',
+              model: params.modelId || 'gemini-nano-banana-2.1',
               deviceRemaining: 9,
               remainingToday: 179,
               requestId: 'mock-' + Date.now()
@@ -238,6 +272,10 @@ var ApiClient = {
       prompt: params.prompt
     };
 
+    if (params.modelId) {
+      bodyPayload.modelId = params.modelId;
+    }
+
     if (params.mode === 'photo') {
       bodyPayload.image = params.image; // 純 Base64
       bodyPayload.imageMime = params.imageMime || 'image/jpeg';
@@ -250,6 +288,63 @@ var ApiClient = {
         'Content-Type': 'text/plain;charset=utf-8'
       },
       body: JSON.stringify(bodyPayload)
+    });
+  },
+
+  /**
+   * 請求 AI 依挑選關鍵字一鍵生成範例提示詞
+   * @param {Object} params - { keywords, level, style, classCode }
+   * @returns {Promise<{ok: boolean, data?: { prompt: string, model: string }, code?: string, message?: string}>}
+   */
+  expandPrompt: function(params) {
+    var self = this;
+    var deviceId = this.getDeviceId();
+
+    if (this.isMockMode()) {
+      var mockCode = this.getMockErrorCode();
+      if (mockCode && self.ERROR_MESSAGES[mockCode]) {
+        return new Promise(function(resolve) {
+          setTimeout(function() {
+            resolve({
+              ok: false,
+              code: mockCode,
+              message: self.ERROR_MESSAGES[mockCode]
+            });
+          }, 250);
+        });
+      }
+
+      return new Promise(function(resolve) {
+        setTimeout(function() {
+          var built = (typeof KeywordsUtil !== 'undefined')
+            ? KeywordsUtil.buildMockPrompt(params.keywords, params.level)
+            : (params.keywords || []).join('、');
+          resolve({
+            ok: true,
+            data: {
+              prompt: built,
+              model: 'gemini-3.5-flash-lite'
+            }
+          });
+        }, 500);
+      });
+    }
+
+    var payload = {
+      action: 'expandPrompt',
+      deviceId: deviceId,
+      classCode: params.classCode || '',
+      keywords: params.keywords || [],
+      level: params.level || 'upper',
+      style: params.style || ''
+    };
+
+    return this.fetchWithTimeout(CONFIG.BACKEND_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify(payload)
     });
   },
 
@@ -302,9 +397,25 @@ var ApiClient = {
           cooldownSec: 20,
           maxConcurrent: 8,
           provider: 'gemini',
+          xaiModel: 'grok-imagine-image',
+          xaiQuality: 'low',
+          allowedModels: ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1', 'grok-imagine-image'],
+          defaultModel: 'gemini-nano-banana-2.1',
+          promptHelperEnabled: true,
+          promptHelperModel: 'gemini-3.5-flash-lite',
+          modelCatalog: [
+            { id: 'gemini-3.1-flash-lite-image', provider: 'gemini', label: '極速畫家（Gemini Flash Lite）', desc: '速度最快、最省額度，適合練習發想', supportsPhoto: true },
+            { id: 'gemini-nano-banana-2.1', provider: 'gemini', label: '標準畫家（Nano Banana 2.1）', desc: '速度與畫質均衡，課堂預設推薦', supportsPhoto: true },
+            { id: 'gemini-3-pro-image', provider: 'gemini', label: '細緻畫家（Gemini Pro）', desc: '細節與排版表現佳，較耗額度', supportsPhoto: true },
+            { id: 'gemini-3.1-flash-image', provider: 'gemini', label: '舊版標準畫家（即將淘汰）', desc: 'Google 已標示淘汰，建議改用 Nano Banana 2.1', supportsPhoto: true },
+            { id: 'grok-imagine-image', provider: 'xai', label: '創意畫家（xAI Grok）', desc: '風格鮮明、經濟實惠', supportsPhoto: true },
+            { id: 'grok-imagine-image-2.0', provider: 'xai', label: '寫實畫家（xAI Grok 2.0）', desc: '寫實與照片改編表現佳', supportsPhoto: true },
+            { id: 'gpt-image-1', provider: 'openai', label: 'OpenAI 畫家（GPT Image）', desc: 'OpenAI 影像模型', supportsPhoto: true }
+          ],
           allowPhoto: true,
           hasGeminiKey: true,
           hasOpenAIKey: false,
+          hasXaiKey: true,
           costPerImageUsd: null,
           blockedDevices: []
         }));
@@ -366,6 +477,7 @@ var ApiClient = {
                     resultCode: 'SUCCESS',
                     durationMs: 3120,
                     provider: 'gemini',
+                    model: 'gemini-nano-banana-2.1',
                     errorDetail: ''
                   },
                   {
@@ -376,7 +488,8 @@ var ApiClient = {
                     prompt: '變成水彩畫像',
                     resultCode: 'SUCCESS',
                     durationMs: 4210,
-                    provider: 'gemini',
+                    provider: 'xai',
+                    model: 'grok-imagine-image',
                     errorDetail: ''
                   },
                   {
@@ -388,6 +501,7 @@ var ApiClient = {
                     resultCode: 'BLOCKED_PROMPT',
                     durationMs: 45,
                     provider: 'gemini',
+                    model: 'gemini-nano-banana-2.1',
                     errorDetail: 'Blocked keyword in prompt'
                   }
                 ]

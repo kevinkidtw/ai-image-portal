@@ -7,7 +7,7 @@
  * 端點：https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent
  * 金鑰一律放 Header x-goog-api-key，絕不可放 URL 參數
  * @param {string} apiKey
- * @param {string} model - 例如 "gemini-3.1-flash-image"
+ * @param {string} model - 例如 "gemini-nano-banana-2.1"
  * @param {Object} options - { prompt: string, mode: 'text'|'photo', image?: string, imageMime?: string }
  * @returns {{url: string, method: string, headers: Object, payload: string}}
  */
@@ -15,7 +15,7 @@ function buildGeminiRequest(apiKey, model, options) {
   if (!apiKey || typeof apiKey !== 'string') {
     throw new Error('apiKey is required for Gemini request');
   }
-  var targetModel = model || 'gemini-3.1-flash-image';
+  var targetModel = model || 'gemini-nano-banana-2.1';
   var opts = options || {};
   var mode = opts.mode === 'photo' ? 'photo' : 'text';
 
@@ -41,7 +41,10 @@ function buildGeminiRequest(apiKey, model, options) {
       }
     ],
     generationConfig: {
-      responseModalities: ['TEXT', 'IMAGE']
+      responseModalities: ['IMAGE'],
+      imageConfig: {
+        imageSize: '1K'
+      }
     },
     safetySettings: [
       { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_LOW_AND_ABOVE' },
@@ -319,6 +322,309 @@ function parseOpenAIResponse(response) {
 }
 
 /**
+ * 組裝 xAI (Grok Imagine) API 的生圖請求
+ * 文字模式：POST https://api.x.ai/v1/images/generations (JSON)
+ * 照片模式：POST https://api.x.ai/v1/images/edits (JSON，使用 data URI)
+ * @param {string} apiKey
+ * @param {string} model - 例如 "grok-imagine-image" 或 "grok-imagine-image-2.0"
+ * @param {Object} options - { prompt: string, mode: 'text'|'photo', image?: string, imageMime?: string, quality?: string }
+ * @returns {{url: string, method: string, headers: Object, payload: string}}
+ */
+function buildXAIRequest(apiKey, model, options) {
+  if (!apiKey || typeof apiKey !== 'string') {
+    throw new Error('apiKey is required for xAI request');
+  }
+  var targetModel = model || 'grok-imagine-image';
+  var opts = options || {};
+  var mode = opts.mode === 'photo' ? 'photo' : 'text';
+
+  var headers = {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + apiKey
+  };
+
+  if (mode === 'photo') {
+    if (!opts.image || typeof opts.image !== 'string') {
+      throw new Error('image is required for xAI photo mode');
+    }
+    var mime = opts.imageMime || 'image/jpeg';
+    var editBody = {
+      model: targetModel,
+      prompt: opts.prompt || '',
+      image: {
+        url: 'data:' + mime + ';base64,' + opts.image,
+        type: 'image_url'
+      },
+      response_format: 'b64_json'
+    };
+    if (targetModel === 'grok-imagine-image-2.0' &&
+        (opts.quality === 'low' || opts.quality === 'medium' || opts.quality === 'auto')) {
+      editBody.quality = opts.quality;
+    }
+    return {
+      url: 'https://api.x.ai/v1/images/edits',
+      method: 'POST',
+      headers: headers,
+      payload: JSON.stringify(editBody)
+    };
+  }
+
+  var genBody = {
+    model: targetModel,
+    prompt: opts.prompt || '',
+    n: 1,
+    response_format: 'b64_json'
+  };
+  if (targetModel === 'grok-imagine-image-2.0' &&
+      (opts.quality === 'low' || opts.quality === 'medium' || opts.quality === 'auto')) {
+    genBody.quality = opts.quality;
+  }
+
+  return {
+    url: 'https://api.x.ai/v1/images/generations',
+    method: 'POST',
+    headers: headers,
+    payload: JSON.stringify(genBody)
+  };
+}
+
+/**
+ * 依據 Base64 開頭字元推斷圖片 MIME 類型
+ * @param {string} b64
+ * @returns {string}
+ */
+function detectMimeFromBase64(b64) {
+  if (typeof b64 !== 'string') return 'image/png';
+  if (b64.indexOf('/9j/') === 0) return 'image/jpeg';
+  if (b64.indexOf('UklGR') === 0) return 'image/webp';
+  return 'image/png';
+}
+
+/**
+ * 解析 xAI API 的回應 JSON
+ * 成功回傳 { ok: true, image: base64, mime: string }
+ * 安全阻擋回傳 { ok: false, code: 'SAFETY_BLOCKED', error: string }
+ * 其他錯誤回傳 { ok: false, code: 'PROVIDER_ERROR', error: string, rawCode?: string }
+ * @param {Object|string} response
+ * @returns {{ok: boolean, image?: string, mime?: string, code?: string, error?: string, rawCode?: string}}
+ */
+function parseXAIResponse(response) {
+  var data = response;
+  if (typeof response === 'string') {
+    try {
+      data = JSON.parse(response);
+    } catch (e) {
+      return {
+        ok: false,
+        code: 'PROVIDER_ERROR',
+        error: 'Invalid JSON response from xAI: ' + e.message
+      };
+    }
+  }
+
+  if (!data || typeof data !== 'object') {
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      error: 'Empty or non-object response from xAI'
+    };
+  }
+
+  if (data.error) {
+    var err = data.error;
+    var errCode = (err.code || err.type || '').toString().toLowerCase();
+    var errMsg = (err.message || (typeof err === 'string' ? err : '')).toString().toLowerCase();
+
+    if (errCode.indexOf('moderation') !== -1 ||
+        errCode.indexOf('safety') !== -1 ||
+        errCode.indexOf('policy') !== -1 ||
+        errCode.indexOf('content_filter') !== -1 ||
+        errMsg.indexOf('moderation') !== -1 ||
+        errMsg.indexOf('safety') !== -1 ||
+        errMsg.indexOf('policy') !== -1 ||
+        errMsg.indexOf('content_filter') !== -1) {
+      return {
+        ok: false,
+        code: 'SAFETY_BLOCKED',
+        error: err.message || 'Content moderation safety block'
+      };
+    }
+
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      error: err.message || (typeof err === 'string' ? err : 'xAI API Error'),
+      rawCode: err.code
+    };
+  }
+
+  if (data.data && data.data.length > 0) {
+    var item = data.data[0];
+    if (item.respect_moderation === false) {
+      return {
+        ok: false,
+        code: 'SAFETY_BLOCKED',
+        error: 'Filtered by xAI moderation (respect_moderation=false)'
+      };
+    }
+    if (item.b64_json) {
+      return {
+        ok: true,
+        image: item.b64_json,
+        mime: detectMimeFromBase64(item.b64_json)
+      };
+    }
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      error: 'No b64_json found in xAI response'
+    };
+  }
+
+  return {
+    ok: false,
+    code: 'PROVIDER_ERROR',
+    error: 'Invalid response format from xAI: data array is empty or missing'
+  };
+}
+
+/**
+ * 組裝 Gemini API 的純文字提示詞生成請求
+ * @param {string} apiKey
+ * @param {string} model - 例如 "gemini-3.5-flash-lite"
+ * @param {Object} options - { prompt: string }
+ * @returns {{url: string, method: string, headers: Object, payload: string}}
+ */
+function buildGeminiTextRequest(apiKey, model, options) {
+  if (!apiKey || typeof apiKey !== 'string') {
+    throw new Error('apiKey is required for Gemini text request');
+  }
+  var targetModel = model || 'gemini-3.5-flash-lite';
+  var opts = options || {};
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(targetModel) + ':generateContent';
+
+  var body = {
+    contents: [
+      {
+        parts: [{ text: opts.prompt || '' }]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 300
+    },
+    safetySettings: [
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_LOW_AND_ABOVE' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_LOW_AND_ABOVE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_LOW_AND_ABOVE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_LOW_AND_ABOVE' }
+    ]
+  };
+
+  return {
+    url: url,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey
+    },
+    payload: JSON.stringify(body)
+  };
+}
+
+/**
+ * 解析 Gemini API 的純文字生成回應
+ * @param {Object|string} response
+ * @returns {{ok: boolean, text?: string, code?: string, reason?: string, error?: string}}
+ */
+function parseGeminiTextResponse(response) {
+  var data = response;
+  if (typeof response === 'string') {
+    try {
+      data = JSON.parse(response);
+    } catch (e) {
+      return {
+        ok: false,
+        code: 'PROVIDER_ERROR',
+        error: 'Invalid JSON response from Gemini text: ' + e.message
+      };
+    }
+  }
+
+  if (!data || typeof data !== 'object') {
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      error: 'Empty or non-object response from Gemini text'
+    };
+  }
+
+  if (data.error) {
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      error: data.error.message || 'Gemini Text API Error'
+    };
+  }
+
+  if (data.promptFeedback && data.promptFeedback.blockReason) {
+    return {
+      ok: false,
+      code: 'SAFETY_BLOCKED',
+      reason: data.promptFeedback.blockReason
+    };
+  }
+
+  if (!data.candidates || !data.candidates.length) {
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      error: 'No candidates returned from Gemini text'
+    };
+  }
+
+  var candidate = data.candidates[0];
+  if (candidate.finishReason === 'SAFETY' ||
+      candidate.finishReason === 'BLOCKLIST' ||
+      candidate.finishReason === 'PROHIBITED_CONTENT') {
+    return {
+      ok: false,
+      code: 'SAFETY_BLOCKED',
+      reason: candidate.finishReason
+    };
+  }
+
+  var parts = (candidate.content && candidate.content.parts) ? candidate.content.parts : [];
+  var texts = [];
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i].text) {
+      texts.push(parts[i].text);
+    }
+  }
+
+  var joined = texts.join('\n').trim();
+  // 清理可能附帶的 markdown code fence 或外層引號
+  joined = joined.replace(/^```[\w-]*\n?/i, '').replace(/\n?```$/i, '').trim();
+  if ((joined.charAt(0) === '「' && joined.charAt(joined.length - 1) === '」') ||
+      (joined.charAt(0) === '"' && joined.charAt(joined.length - 1) === '"')) {
+    joined = joined.slice(1, -1).trim();
+  }
+
+  if (joined) {
+    return {
+      ok: true,
+      text: joined
+    };
+  }
+
+  return {
+    ok: false,
+    code: 'PROVIDER_ERROR',
+    error: 'Empty text returned from Gemini text'
+  };
+}
+
+/**
  * 很薄的 fetch 包裝函式
  * 純包裝呼叫端傳入之 fetchFn（例如在 GAS 中傳入 (url, opt) => UrlFetchApp.fetch(url, opt)）
  * 本檔案頂層不直接引用任何 GAS 全域物件
@@ -343,6 +649,10 @@ var Providers = {
   parseGeminiResponse: parseGeminiResponse,
   buildOpenAIRequest: buildOpenAIRequest,
   parseOpenAIResponse: parseOpenAIResponse,
+  buildXAIRequest: buildXAIRequest,
+  parseXAIResponse: parseXAIResponse,
+  buildGeminiTextRequest: buildGeminiTextRequest,
+  parseGeminiTextResponse: parseGeminiTextResponse,
   fetchWithProvider: fetchWithProvider
 };
 

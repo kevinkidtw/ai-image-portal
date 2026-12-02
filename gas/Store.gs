@@ -7,10 +7,19 @@
 var DEFAULT_CONFIG = {
   PROVIDER: 'gemini',
   GEMINI_API_KEY: '',
-  GEMINI_MODEL: 'gemini-3.1-flash-image',
+  GEMINI_MODEL: 'gemini-nano-banana-2.1',
   OPENAI_API_KEY: '',
   OPENAI_MODEL: 'gpt-image-1',
   OPENAI_QUALITY: 'low',
+  XAI_API_KEY: '',
+  XAI_MODEL: 'grok-imagine-image',
+  XAI_QUALITY: 'low',
+  ALLOWED_MODELS: '[]',
+  DEFAULT_MODEL: '',
+  PROMPT_HELPER_ENABLED: 'true',
+  PROMPT_HELPER_MODEL: 'gemini-3.5-flash-lite',
+  PROMPT_HELPER_COOLDOWN_SEC: '5',
+  PROMPT_HELPER_DAILY_PER_DEVICE: '30',
   ADMIN_PASSWORD_HASH: '',
   ADMIN_PASSWORD_SALT: '',
   CLASS_CODE: '',
@@ -67,6 +76,15 @@ var Store = {
       openaiApiKey: raw.OPENAI_API_KEY || '',
       openaiModel: raw.OPENAI_MODEL || DEFAULT_CONFIG.OPENAI_MODEL,
       openaiQuality: raw.OPENAI_QUALITY || DEFAULT_CONFIG.OPENAI_QUALITY,
+      xaiApiKey: raw.XAI_API_KEY || '',
+      xaiModel: raw.XAI_MODEL || DEFAULT_CONFIG.XAI_MODEL,
+      xaiQuality: raw.XAI_QUALITY || DEFAULT_CONFIG.XAI_QUALITY,
+      allowedModels: parseJson(raw.ALLOWED_MODELS, []),
+      defaultModel: raw.DEFAULT_MODEL || DEFAULT_CONFIG.DEFAULT_MODEL,
+      promptHelperEnabled: raw.PROMPT_HELPER_ENABLED !== 'false',
+      promptHelperModel: raw.PROMPT_HELPER_MODEL || DEFAULT_CONFIG.PROMPT_HELPER_MODEL,
+      promptHelperCooldownSec: parseNum(raw.PROMPT_HELPER_COOLDOWN_SEC, 5),
+      promptHelperDailyPerDevice: parseNum(raw.PROMPT_HELPER_DAILY_PER_DEVICE, 30),
       adminPasswordHash: raw.ADMIN_PASSWORD_HASH || '',
       adminPasswordSalt: raw.ADMIN_PASSWORD_SALT || '',
       classCode: raw.CLASS_CODE !== undefined ? raw.CLASS_CODE : DEFAULT_CONFIG.CLASS_CODE,
@@ -97,6 +115,15 @@ var Store = {
       openaiApiKey: 'OPENAI_API_KEY',
       openaiModel: 'OPENAI_MODEL',
       openaiQuality: 'OPENAI_QUALITY',
+      xaiApiKey: 'XAI_API_KEY',
+      xaiModel: 'XAI_MODEL',
+      xaiQuality: 'XAI_QUALITY',
+      allowedModels: 'ALLOWED_MODELS',
+      defaultModel: 'DEFAULT_MODEL',
+      promptHelperEnabled: 'PROMPT_HELPER_ENABLED',
+      promptHelperModel: 'PROMPT_HELPER_MODEL',
+      promptHelperCooldownSec: 'PROMPT_HELPER_COOLDOWN_SEC',
+      promptHelperDailyPerDevice: 'PROMPT_HELPER_DAILY_PER_DEVICE',
       adminPasswordHash: 'ADMIN_PASSWORD_HASH',
       adminPasswordSalt: 'ADMIN_PASSWORD_SALT',
       classCode: 'CLASS_CODE',
@@ -226,10 +253,43 @@ var Store = {
   },
 
   /**
+   * 讀取提示詞小幫手的裝置冷卻與每日次數（獨立於生圖額度）
+   * @param {string} deviceId
+   * @param {string} dateKey
+   * @returns {{deviceDailyCount: number, lastRequestTime: number}}
+   */
+  getPromptHelperState: function(deviceId, dateKey) {
+    var cache = CacheService.getScriptCache();
+    var count = parseInt(cache.get('ph_dev_' + dateKey + '_' + deviceId) || '0', 10);
+    if (!Number.isFinite(count)) count = 0;
+
+    var lastTime = parseInt(cache.get('ph_cool_' + deviceId) || '0', 10);
+    if (!Number.isFinite(lastTime)) lastTime = 0;
+
+    return {
+      deviceDailyCount: count,
+      lastRequestTime: lastTime
+    };
+  },
+
+  /**
+   * 儲存提示詞小幫手使用紀錄（在鎖內執行）
+   * @param {string} deviceId
+   * @param {string} dateKey
+   * @param {number} count
+   * @param {number} now
+   */
+  savePromptHelperUsage: function(deviceId, dateKey, count, now) {
+    var cache = CacheService.getScriptCache();
+    cache.put('ph_dev_' + dateKey + '_' + deviceId, String(count), 21600);
+    cache.put('ph_cool_' + deviceId, String(now), 21600);
+  },
+
+  /**
    * 寫入日誌紀錄到 Google 試算表（寫紀錄失敗絕不中斷主流程）
    * 防範試算表公式注入：任何以 = + - @ 開頭的字串前面加上單引號 '
-   * 記錄 9 欄：時間、裝置短碼、模式、風格、學生描述、結果代碼、耗時(ms)、供應商、錯誤細節
-   * @param {Object} record - { timestamp, deviceId, mode, style, prompt, resultCode, durationMs, provider, errorDetail }
+   * 記錄 10 欄：時間、裝置短碼、模式、風格、學生描述、結果代碼、耗時(ms)、供應商、錯誤細節、模型
+   * @param {Object} record - { timestamp, deviceId, mode, style, prompt, resultCode, durationMs, provider, errorDetail, model }
    * @param {string} sheetId
    */
   logRequest: function(record, sheetId) {
@@ -257,7 +317,8 @@ var Store = {
         sanitize(record.resultCode || ''),
         record.durationMs || 0,
         sanitize(record.provider || ''),
-        sanitize(errorDetail)
+        sanitize(errorDetail),
+        sanitize(record.model || '')
       ]);
     } catch (e) {
       console.warn('logRequest failed: ' + e.message);

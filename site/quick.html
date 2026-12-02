@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>AI 快速生圖室 — 三步驟創作精靈</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=20261202a">
+</head>
+<body>
+  <!-- 測試模式提示條 -->
+  <div id="mockBanner" class="mock-banner" style="display:none;">
+    <span>測試模式：畫出來的是假圖，不會用到額度</span>
+  </div>
+
+  <!-- 頂部現代工作列 -->
+  <header class="header">
+    <div class="header-content">
+      <div class="brand">
+        <div class="brand-title-wrap">
+          <h1 id="siteTitle" class="brand-title">AI 快速生圖室</h1>
+        </div>
+        <div id="schoolName" class="brand-school">選關鍵字，讓 AI 協助寫提示詞並畫出作品</div>
+      </div>
+      <div class="status-badge-group">
+        <span id="statusLight" class="status-indicator open">檢查狀態中…</span>
+        <div id="remainingBadge" class="quota-indicator">你今天還可以畫 -- 張</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 提示訊息 -->
+    <div id="alertBox" class="alert-box warning" style="display:none;" role="alert">
+      <span id="alertIcon" class="alert-icon" style="display:none;"></span>
+      <div id="alertText">通知訊息</div>
+    </div>
+
+    <!-- 班級通行碼輸入卡片 -->
+    <div id="classCodeCard" class="card class-code-overlay" style="display:none;">
+      <div class="class-code-box">
+        <h2 class="class-code-title">輸入班級通行碼</h2>
+        <p id="classCodeNotice" class="class-code-notice">老師會在黑板或投影幕上公布今日的 4 位數字通行碼喔！</p>
+        <input type="text" id="classCodeInput" class="class-code-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="1234">
+        <button id="classCodeBtn" class="action-btn" type="button">確認通行碼</button>
+      </div>
+    </div>
+
+    <!-- 三步驟專注精靈工作區 -->
+    <div id="quickWorkspace" class="stepper-container" style="display:none;">
+      <!-- 頂部三步驟進度列 -->
+      <nav class="steps-nav" aria-label="創作步驟">
+        <button id="stepNavBtn1" class="step-nav-btn active" type="button" data-step="1">
+          <div class="step-nav-code">STEP 1</div>
+          <div class="step-nav-title">選畫家與畫風</div>
+        </button>
+        <button id="stepNavBtn2" class="step-nav-btn" type="button" data-step="2">
+          <div class="step-nav-code">STEP 2</div>
+          <div class="step-nav-title">關鍵字寫提示詞</div>
+        </button>
+        <button id="stepNavBtn3" class="step-nav-btn" type="button" data-step="3">
+          <div class="step-nav-code">STEP 3</div>
+          <div class="step-nav-title">欣賞與存圖</div>
+        </button>
+      </nav>
+
+      <!-- 步驟 1 面板：模式、照片、模型、畫風 -->
+      <section id="stepPanel1" class="stepper-panel">
+        <div>
+          <h2 class="card-title">1. 選擇創作方式</h2>
+          <div class="mode-selector" role="tablist">
+            <button id="quickModeTextBtn" class="mode-btn active" role="tab" aria-selected="true" type="button">用文字畫圖</button>
+            <button id="quickModePhotoBtn" class="mode-btn" role="tab" aria-selected="false" type="button">把照片變風格</button>
+          </div>
+        </div>
+
+        <!-- 照片模式上傳區 -->
+        <div id="quickPhotoSection" style="display:none;">
+          <h2 class="card-title">上傳你的照片</h2>
+          <div class="photo-uploader">
+            <input type="file" id="quickCameraInput" class="upload-file-input" accept="image/*" capture="environment">
+            <input type="file" id="quickAlbumInput" class="upload-file-input" accept="image/*">
+            <div id="quickUploadBtnGroup" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              <button id="quickCameraBtn" class="upload-trigger-btn" type="button">拍照</button>
+              <button id="quickAlbumBtn" class="upload-trigger-btn" type="button">從相簿選</button>
+            </div>
+            <div id="quickPhotoPreviewBox" class="photo-preview-box" style="display:none;">
+              <img id="quickPhotoPreviewImg" class="photo-preview-img" alt="上傳的照片預覽">
+              <button id="quickRemovePhotoBtn" class="remove-photo-btn" title="移除照片" type="button">✕</button>
+            </div>
+            <p class="photo-note">照片會自動壓縮，絕不保存到伺服器，請安心使用</p>
+          </div>
+        </div>
+
+        <!-- 模型選擇區 -->
+        <div id="quickModelSection" style="display:none;">
+          <h2 class="card-title">2. 選一個 AI 畫家（老師核准）</h2>
+          <div id="quickModelsGrid" class="models-grid cols-3"></div>
+        </div>
+
+        <!-- 畫風選擇區 -->
+        <div>
+          <h2 class="card-title">選擇畫風</h2>
+          <div id="quickStylesGrid" class="styles-grid cols-4"></div>
+        </div>
+      </section>
+
+      <!-- 步驟 2 面板：關鍵字點選與 AI 一鍵生成範例提示詞 -->
+      <section id="stepPanel2" class="stepper-panel" style="display:none;">
+        <div class="quick-summary-bar">
+          <div id="quickSelectionSummary">已選條件：標準畫家・3D 動畫風</div>
+          <button id="quickBackToStep1Btn" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:12px;" type="button">回步驟 1 修改</button>
+        </div>
+
+        <div id="quickKeywordBox">
+          <h2 class="card-title" style="margin-bottom:4px;">點選關鍵字，讓 AI 幫你寫出範例提示詞</h2>
+          <p style="font-size:13px;color:var(--ink-2);margin-bottom:12px;">挑選 1 到 10 個喜歡的詞卡後按一鍵生成（生成提示詞不會扣除你的生圖次數）</p>
+          <div id="quickKeywordCategories" class="keyword-categories-container"></div>
+          <div class="keyword-actions-bar" style="margin-top:12px;">
+            <div id="quickSelectedSummary" class="keyword-summary-text">尚未挑選關鍵字（最多 10 個）</div>
+            <div class="keyword-btn-group">
+              <button id="quickClearKeywordsBtn" class="btn-secondary" style="min-height:40px;padding:6px 14px;font-size:13px;" type="button">清空重選</button>
+              <button id="quickExpandPromptBtn" class="quick-btn active" style="min-height:40px;padding:6px 16px;font-size:14px;" type="button">AI 一鍵生成範例提示詞</button>
+            </div>
+          </div>
+          <div id="quickExpandStatus" class="keyword-status-text" style="display:none;margin-top:8px;"></div>
+        </div>
+
+        <div class="prompt-area-wrapper" style="margin-bottom:0;">
+          <label for="quickPromptTextarea" class="prompt-label">AI 會收到的描述（你可以直接修改內容）：</label>
+          <textarea id="quickPromptTextarea" class="prompt-textarea" placeholder="點選上方關鍵字生成範例，或自己輸入想畫的畫面…" maxlength="600"></textarea>
+          <div id="quickCharCounter" class="char-counter">0 / 600</div>
+        </div>
+      </section>
+
+      <!-- 步驟 3 面板：生圖進度、全幅欣賞與儲存 -->
+      <section id="stepPanel3" class="stepper-panel" style="display:none;">
+        <div id="quickStageEmpty" class="stage-empty">
+          <div class="stage-empty-title">準備好開始畫圖了嗎？</div>
+          <p class="stage-empty-desc">請先到「步驟 2」挑選關鍵字或輸入畫面描述，再按下「開始畫！」。</p>
+        </div>
+
+        <div id="quickLoadingBox" class="loading-box" style="display:none;">
+          <div class="sketch-loader">
+            <div id="quickLoadingTips" class="loading-tips">AI 正在想像你的畫面…</div>
+            <div class="progress-bar-track">
+              <div id="quickProgressBar" class="progress-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="quickResultBox" class="result-card" style="display:none;box-shadow:none;border:none;padding:0;">
+          <div class="artwork-display">
+            <img id="quickArtworkImage" class="artwork-image" alt="AI 生成的作品">
+          </div>
+          <div id="quickArtworkLabel" class="artwork-label"></div>
+          <div class="result-actions">
+            <button id="quickDownloadBtn" class="action-btn" style="width:auto;padding:8px 24px;" type="button">下載這張</button>
+            <button id="quickRestartBtn" class="btn-secondary" type="button">再畫一張</button>
+          </div>
+          <div id="quickSavePhotoHint" class="save-photo-hint" style="display:none;"></div>
+        </div>
+
+        <div class="stage-gallery-card">
+          <div class="stage-gallery-title">這節課的作品</div>
+          <div id="quickGalleryStrip" class="gallery-strip">
+            <p style="color:var(--ink-2);font-size:13px;padding:6px 0;">開始畫圖後，你的作品會暫存在這裡喔！</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 底部步驟導覽列 -->
+      <div class="stepper-footer">
+        <button id="stepPrevBtn" class="btn-secondary" type="button">上一步</button>
+        <div id="stepIndicatorText" class="step-indicator-text">第 1 步，共 3 步</div>
+        <button id="stepNextBtn" class="action-btn" style="width:auto;min-width:168px;" type="button">下一步：寫提示詞</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="footer">
+    <div>這個網站由老師提供 AI 額度，請好好使用。你輸入的描述老師看得到。</div>
+  </footer>
+
+  <script src="assets/config.js?v=20261202a"></script>
+  <script src="assets/image.js?v=20261202a"></script>
+  <script src="assets/api.js?v=20261202a"></script>
+  <script src="assets/keywords.js?v=20261202a"></script>
+  <script src="assets/quick.js?v=20261202a"></script>
+</body>
+</html>

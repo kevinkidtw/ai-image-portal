@@ -154,6 +154,201 @@ var ALLOWED_IMAGE_MIMES = [
 ];
 
 /**
+ * 支援的模型目錄（供白名單驗證與前後端顯示）
+ */
+var MODEL_CATALOG = [
+  {
+    id: 'gemini-3.1-flash-lite-image',
+    provider: 'gemini',
+    label: '極速畫家（Gemini Flash Lite）',
+    desc: '速度最快、最省額度，適合練習發想',
+    supportsPhoto: true
+  },
+  {
+    id: 'gemini-nano-banana-2.1',
+    provider: 'gemini',
+    label: '標準畫家（Nano Banana 2.1）',
+    desc: '速度與畫質均衡，課堂預設推薦',
+    supportsPhoto: true
+  },
+  {
+    id: 'gemini-3-pro-image',
+    provider: 'gemini',
+    label: '細緻畫家（Gemini Pro）',
+    desc: '細節與排版表現佳，較耗額度',
+    supportsPhoto: true
+  },
+  {
+    id: 'gemini-3.1-flash-image',
+    provider: 'gemini',
+    label: '舊版標準畫家（即將淘汰）',
+    desc: 'Google 已標示淘汰，建議改用 Nano Banana 2.1',
+    supportsPhoto: true
+  },
+  {
+    id: 'grok-imagine-image',
+    provider: 'xai',
+    label: '創意畫家（xAI Grok）',
+    desc: '風格鮮明、經濟實惠',
+    supportsPhoto: true
+  },
+  {
+    id: 'grok-imagine-image-2.0',
+    provider: 'xai',
+    label: '寫實畫家（xAI Grok 2.0）',
+    desc: '寫實與照片改編表現佳',
+    supportsPhoto: true
+  },
+  {
+    id: 'gpt-image-1',
+    provider: 'openai',
+    label: 'OpenAI 畫家（GPT Image）',
+    desc: 'OpenAI 影像模型',
+    supportsPhoto: true
+  }
+];
+
+/**
+ * 在 MODEL_CATALOG 中尋找模型定義
+ * @param {string} modelId
+ * @returns {Object|null}
+ */
+function findModelInCatalog(modelId) {
+  for (var i = 0; i < MODEL_CATALOG.length; i++) {
+    if (MODEL_CATALOG[i].id === modelId) {
+      return MODEL_CATALOG[i];
+    }
+  }
+  return null;
+}
+
+/**
+ * 檢查指定供應商是否已設定金鑰
+ * @param {Object} config
+ * @param {string} provider
+ * @returns {boolean}
+ */
+function hasProviderKey(config, provider) {
+  if (!config || typeof config !== 'object') return false;
+  if (provider === 'gemini') {
+    return Boolean(config.geminiApiKey && String(config.geminiApiKey).trim() !== '');
+  }
+  if (provider === 'xai') {
+    return Boolean(config.xaiApiKey && String(config.xaiApiKey).trim() !== '');
+  }
+  if (provider === 'openai') {
+    return Boolean(config.openaiApiKey && String(config.openaiApiKey).trim() !== '');
+  }
+  return false;
+}
+
+/**
+ * 取得目前老師核准且具備金鑰的可用模型清單
+ * 若 allowedModels 為空或過濾後無可用模型，則依 config.provider 回傳單一預設模型（向後相容）
+ * @param {Object} config
+ * @returns {Array<Object>}
+ */
+function getAvailableModels(config) {
+  var c = config || {};
+  var available = [];
+
+  if (Array.isArray(c.allowedModels) && c.allowedModels.length > 0) {
+    for (var i = 0; i < MODEL_CATALOG.length; i++) {
+      var item = MODEL_CATALOG[i];
+      if (c.allowedModels.indexOf(item.id) !== -1 && hasProviderKey(c, item.provider)) {
+        available.push({
+          id: item.id,
+          provider: item.provider,
+          label: item.label,
+          desc: item.desc,
+          supportsPhoto: item.supportsPhoto
+        });
+      }
+    }
+  }
+
+  if (available.length > 0) {
+    return available;
+  }
+
+  // 向後相容預設回退：依 config.provider 決定單一預設模型
+  var fallbackProvider = (c.provider === 'openai' || c.provider === 'xai') ? c.provider : 'gemini';
+  var fallbackModelId = '';
+  if (fallbackProvider === 'openai') {
+    fallbackModelId = c.openaiModel || 'gpt-image-1';
+  } else if (fallbackProvider === 'xai') {
+    fallbackModelId = c.xaiModel || 'grok-imagine-image';
+  } else {
+    fallbackModelId = c.geminiModel || 'gemini-nano-banana-2.1';
+  }
+
+  var catalogItem = findModelInCatalog(fallbackModelId);
+  if (catalogItem) {
+    return [{
+      id: catalogItem.id,
+      provider: catalogItem.provider,
+      label: catalogItem.label,
+      desc: catalogItem.desc,
+      supportsPhoto: catalogItem.supportsPhoto
+    }];
+  }
+
+  return [{
+    id: fallbackModelId,
+    provider: fallbackProvider,
+    label: fallbackModelId,
+    desc: '',
+    supportsPhoto: true
+  }];
+}
+
+/**
+ * 解析並驗證學生端指定的 modelId 是否在老師核准的白名單內
+ * @param {string} requestedModelId
+ * @param {Object} config
+ * @returns {{valid: boolean, model?: Object, code?: string, message?: string, error?: string}}
+ */
+function resolveSelectedModel(requestedModelId, config) {
+  var c = config || {};
+  var available = getAvailableModels(c);
+  var reqId = (requestedModelId !== undefined && requestedModelId !== null) ? String(requestedModelId).trim() : '';
+
+  if (reqId === '') {
+    var defaultId = c.defaultModel ? String(c.defaultModel).trim() : '';
+    if (defaultId) {
+      for (var i = 0; i < available.length; i++) {
+        if (available[i].id === defaultId) {
+          return { valid: true, model: available[i] };
+        }
+      }
+    }
+    return { valid: true, model: available[0] };
+  }
+
+  if (typeof requestedModelId !== 'string' || reqId.length > 64 || !/^[A-Za-z0-9._-]+$/.test(reqId)) {
+    return {
+      valid: false,
+      code: 'BAD_REQUEST',
+      message: ERROR_MESSAGES.BAD_REQUEST,
+      error: 'modelId format is invalid'
+    };
+  }
+
+  for (var j = 0; j < available.length; j++) {
+    if (available[j].id === reqId) {
+      return { valid: true, model: available[j] };
+    }
+  }
+
+  return {
+    valid: false,
+    code: 'BAD_REQUEST',
+    message: ERROR_MESSAGES.BAD_REQUEST,
+    error: 'modelId is not in allowed models whitelist'
+  };
+}
+
+/**
  * 驗證前端送進來的生圖請求欄位
  * @param {Object} body
  * @returns {{valid: boolean, code?: string, message?: string, error?: string}}
@@ -270,6 +465,18 @@ function validateRequest(body) {
         code: 'BAD_REQUEST',
         message: ERROR_MESSAGES.BAD_REQUEST,
         error: 'image size exceeds maximum 4 MB limit'
+      };
+    }
+  }
+
+  // modelId 檢查（選填，若有傳須為合規識別字串）
+  if (body.modelId !== undefined && body.modelId !== null && body.modelId !== '') {
+    if (typeof body.modelId !== 'string' || body.modelId.length > 64 || !/^[A-Za-z0-9._-]+$/.test(body.modelId)) {
+      return {
+        valid: false,
+        code: 'BAD_REQUEST',
+        message: ERROR_MESSAGES.BAD_REQUEST,
+        error: 'modelId must be a valid string up to 64 characters'
       };
     }
   }
@@ -678,14 +885,151 @@ function verifyPassword(inputPassword, storedHash, storedSalt, hashFn) {
   return safeEqual(calculatedHash, storedHash);
 }
 
+/**
+ * 驗證關鍵字一鍵生成範例提示詞請求 (action === 'expandPrompt')
+ * @param {Object} body
+ * @returns {{valid: boolean, keywords?: Array<string>, level?: string, code?: string, message?: string, error?: string}}
+ */
+function validateExpandPromptRequest(body) {
+  if (!body || typeof body !== 'object') {
+    return {
+      valid: false,
+      code: 'BAD_REQUEST',
+      message: ERROR_MESSAGES.BAD_REQUEST,
+      error: 'Request body must be an object'
+    };
+  }
+
+  if (!body.deviceId || typeof body.deviceId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(body.deviceId)) {
+    return {
+      valid: false,
+      code: 'BAD_REQUEST',
+      message: ERROR_MESSAGES.BAD_REQUEST,
+      error: 'deviceId is required and must be 8-64 characters matching [A-Za-z0-9-]'
+    };
+  }
+
+  if (body.classCode !== undefined && body.classCode !== null) {
+    if (typeof body.classCode !== 'string' || body.classCode.length > 16) {
+      return {
+        valid: false,
+        code: 'BAD_REQUEST',
+        message: ERROR_MESSAGES.BAD_REQUEST,
+        error: 'classCode must be string and at most 16 characters'
+      };
+    }
+  }
+
+  if (!Array.isArray(body.keywords) || body.keywords.length === 0 || body.keywords.length > 10) {
+    return {
+      valid: false,
+      code: 'BAD_REQUEST',
+      message: ERROR_MESSAGES.BAD_REQUEST,
+      error: 'keywords must be a non-empty array with at most 10 items'
+    };
+  }
+
+  var cleanKeywords = [];
+  for (var i = 0; i < body.keywords.length; i++) {
+    var raw = body.keywords[i];
+    if (typeof raw !== 'string') {
+      return {
+        valid: false,
+        code: 'BAD_REQUEST',
+        message: ERROR_MESSAGES.BAD_REQUEST,
+        error: 'each keyword must be a string'
+      };
+    }
+    var trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 20 || /[<>]/.test(trimmed)) {
+      return {
+        valid: false,
+        code: 'BAD_REQUEST',
+        message: ERROR_MESSAGES.BAD_REQUEST,
+        error: 'each keyword must be 1-20 characters without < or >'
+      };
+    }
+    cleanKeywords.push(trimmed);
+  }
+
+  var level = body.level || 'upper';
+  if (level !== 'middle' && level !== 'upper' && level !== 'junior') {
+    return {
+      valid: false,
+      code: 'BAD_REQUEST',
+      message: ERROR_MESSAGES.BAD_REQUEST,
+      error: 'level must be middle, upper, or junior'
+    };
+  }
+
+  if (body.style !== undefined && body.style !== null && body.style !== '') {
+    var styleValid = false;
+    for (var s = 0; s < STYLES.length; s++) {
+      if (STYLES[s].id === body.style) {
+        styleValid = true;
+        break;
+      }
+    }
+    if (!styleValid) {
+      return {
+        valid: false,
+        code: 'BAD_REQUEST',
+        message: ERROR_MESSAGES.BAD_REQUEST,
+        error: 'style is not in allowed styles whitelist'
+      };
+    }
+  }
+
+  return {
+    valid: true,
+    keywords: cleanKeywords,
+    level: level
+  };
+}
+
+/**
+ * 組裝給輕量文字模型生成「兒童安全範例生圖提示詞」之指令
+ * @param {Array<string>} keywords
+ * @param {string} [level='upper']
+ * @param {string} [styleLabel='']
+ * @returns {string}
+ */
+function buildExpandPromptInstruction(keywords, level, styleLabel) {
+  var kwList = Array.isArray(keywords) ? keywords.join('、') : '';
+  var targetLevel = (level === 'middle' || level === 'junior') ? level : 'upper';
+
+  var levelRule = '適合國小高年級（11-12歲），寫成 1 段生動具體、包含主體、動作、環境與光線的描述，總長度控制在 60 到 160 個中文字之間。';
+  if (targetLevel === 'middle') {
+    levelRule = '適合國小中年級（9-10歲），寫成 1 到 2 句簡單明瞭、充滿童趣的句子，總長度控制在 25 到 70 個中文字之間。';
+  } else if (targetLevel === 'junior') {
+    levelRule = '適合國中生（13-15歲），寫成一段結構完整的高品質繪圖提示詞，依序自然融入主體、動作、環境細節、構圖視角、光線氣氛、材質色彩與「畫面中不要出現文字」的限制，總長度控制在 120 到 280 個中文字之間。';
+  }
+
+  var styleHint = styleLabel ? ('參考畫風方向：' + styleLabel.replace(/\s+/g, ' ').trim() + '。\n') : '';
+
+  return [
+    '你是一位台灣國中小資訊科技與視覺藝術老師，要幫學生把挑選的關鍵字擴寫成一段可直接用來 AI 繪圖的中文範例提示詞。',
+    '嚴格安全規範：內容必須溫馨正向、適合兒童，不可出現暴力、血腥、武器、恐怖、色情、菸酒毒品、真實政治人物或受著作權保護之知名角色名稱。',
+    '語言規範：一律使用繁體中文（台灣常用詞彙），不可夾雜英文或簡體字，不可包含 < 或 > 符號。',
+    '年段要求：' + levelRule,
+    styleHint + '學生挑選的關鍵字：' + kwList,
+    '輸出格式：只輸出最後組好的那一段提示詞純文字，不要加任何標題、前言、引號、項目符號或解釋。'
+  ].join('\n');
+}
+
 var Logic = {
   STYLES: STYLES,
+  MODEL_CATALOG: MODEL_CATALOG,
   ERROR_MESSAGES: ERROR_MESSAGES,
   ALLOWED_PHRASES: ALLOWED_PHRASES,
   BLOCKED_KEYWORDS: BLOCKED_KEYWORDS,
   ALLOWED_IMAGE_MIMES: ALLOWED_IMAGE_MIMES,
   SAFETY_PREFIX: SAFETY_PREFIX,
   validateRequest: validateRequest,
+  getAvailableModels: getAvailableModels,
+  resolveSelectedModel: resolveSelectedModel,
+  validateExpandPromptRequest: validateExpandPromptRequest,
+  buildExpandPromptInstruction: buildExpandPromptInstruction,
   normalizeText: normalizeText,
   checkBlocked: checkBlocked,
   buildPrompt: buildPrompt,

@@ -33,7 +33,8 @@ function setupOnce() {
         '結果代碼',
         '耗時(ms)',
         '供應商',
-        '錯誤細節'
+        '錯誤細節',
+        '模型'
       ]);
       // 凍結第一列表頭
       sheet.setFrozenRows(1);
@@ -153,6 +154,7 @@ function selfTest() {
     hasPassword: Boolean(config.adminPasswordHash && config.adminPasswordSalt),
     hasGeminiKey: Boolean(config.geminiApiKey && config.geminiApiKey.trim() !== ''),
     hasOpenAIKey: Boolean(config.openaiApiKey && config.openaiApiKey.trim() !== ''),
+    hasXaiKey: Boolean(config.xaiApiKey && config.xaiApiKey.trim() !== ''),
     provider: config.provider,
     serviceOpen: config.serviceOpen,
     canAccessSheet: false,
@@ -169,14 +171,22 @@ function selfTest() {
     }
   }
 
+  var hasActiveProviderKey = results.hasGeminiKey;
+  if (config.provider === 'openai') {
+    hasActiveProviderKey = results.hasOpenAIKey;
+  } else if (config.provider === 'xai') {
+    hasActiveProviderKey = results.hasXaiKey;
+  }
+
   results.allChecksPass = results.hasPassword &&
-    (config.provider === 'openai' ? results.hasOpenAIKey : results.hasGeminiKey) &&
+    hasActiveProviderKey &&
     results.canAccessSheet;
 
   console.log('=== 自我檢查結果 ===');
   console.log('管理密碼已設定: ' + (results.hasPassword ? '✅' : '❌'));
   console.log('Gemini 金鑰: ' + (results.hasGeminiKey ? '✅' : '❌'));
   console.log('OpenAI 金鑰: ' + (results.hasOpenAIKey ? '✅' : '未設定（選填）'));
+  console.log('xAI 金鑰: ' + (results.hasXaiKey ? '✅' : '未設定（選填）'));
   console.log('紀錄試算表可讀寫: ' + (results.canAccessSheet ? '✅' : '❌'));
   console.log('服務開放狀態: ' + (results.serviceOpen ? '🟢 開放中' : '🔴 關閉中'));
   console.log('全部核心檢查通過: ' + (results.allChecksPass ? '✅' : '⚠️ 有項目未齊全'));
