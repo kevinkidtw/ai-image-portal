@@ -79,6 +79,10 @@ function doGet(e) {
             text: true,
             photo: config.allowPhoto
           },
+          entries: {
+            helper: Logic.isEntryOpen(config, 'helper'),
+            quick: Logic.isEntryOpen(config, 'quick')
+          },
           upload: {
             enabled: Boolean(config.uploadEnabled),
             schools: Array.isArray(config.uploadSchools) ? config.uploadSchools : [],
@@ -232,6 +236,17 @@ function handleGenerate(body, startTime) {
       dateKey = Logic.dateKeyTaipei(new Date(), function(d) {
         return Utilities.formatDate(d, 'Asia/Taipei', 'yyyyMMdd');
       });
+
+      // 學生入口開關：老師可分別開放「生圖小幫手」與「快速生圖室」
+      if (!Logic.isEntryOpen(config, body.entry)) {
+        resultCode = 'ENTRY_CLOSED';
+        errorDetail = 'Entry closed: ' + String(body.entry || 'helper').substring(0, 16);
+        return createJsonResponse({
+          ok: false,
+          code: 'ENTRY_CLOSED',
+          message: Logic.ERROR_MESSAGES.ENTRY_CLOSED
+        });
+      }
 
       var modelRes = Logic.resolveSelectedModel(body.modelId, config);
       if (!modelRes.valid) {
@@ -529,6 +544,16 @@ function handleExpandPrompt(body, startTime) {
             message: Logic.ERROR_MESSAGES.CLOSED
           });
         }
+      }
+
+      if (!Logic.isEntryOpen(config, body.entry)) {
+        resultCode = 'ENTRY_CLOSED';
+        errorDetail = 'Entry closed: ' + String(body.entry || 'helper').substring(0, 16);
+        return createJsonResponse({
+          ok: false,
+          code: 'ENTRY_CLOSED',
+          message: Logic.ERROR_MESSAGES.ENTRY_CLOSED
+        });
       }
 
       var devShort = String(body.deviceId || '').substring(0, 8);

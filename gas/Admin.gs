@@ -95,6 +95,8 @@ var Admin = {
       cooldownSec: config.cooldownSec,
       maxConcurrent: config.maxConcurrent,
       allowPhoto: config.allowPhoto,
+      helperOpen: config.helperOpen !== false,
+      quickOpen: config.quickOpen !== false,
       costPerImageUsd: config.costPerImageUsd,
       blockedDevices: config.blockedDevices,
       uploadEnabled: Boolean(config.uploadEnabled),
@@ -315,6 +317,20 @@ var Admin = {
             return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
           }
           configUpdates.allowPhoto = body.allowPhoto;
+        }
+
+        if (body.helperOpen !== undefined) {
+          if (typeof body.helperOpen !== 'boolean') {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.helperOpen = body.helperOpen;
+        }
+
+        if (body.quickOpen !== undefined) {
+          if (typeof body.quickOpen !== 'boolean') {
+            return { ok: false, code: 'BAD_REQUEST', message: Logic.ERROR_MESSAGES.BAD_REQUEST };
+          }
+          configUpdates.quickOpen = body.quickOpen;
         }
 
         if (body.classCode !== undefined) {

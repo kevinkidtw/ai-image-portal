@@ -82,6 +82,7 @@ Student request:`;
  */
 var ERROR_MESSAGES = {
   CLOSED: '老師還沒開放喔，等老師說開始再試！',
+  ENTRY_CLOSED: '老師還沒開放這個工具喔，請回到選單選別的工具！',
   BAD_CODE: '班級通行碼不對，再問一下老師～',
   COOLDOWN: '休息一下，{n} 秒後再畫下一張',
   DEVICE_LIMIT: '你今天的 {n} 次都用完了，明天再來！',
@@ -1195,6 +1196,19 @@ function nextUploadSeq(existingFileNames, school, name, max) {
   return { seq: nextSeq, used: used };
 }
 
+/**
+ * 學生入口（生圖小幫手 helper／快速生圖室 quick）是否開放
+ * 未帶 entry 或不認得的值一律視為生圖小幫手；設定缺漏時預設開放（相容舊設定）
+ * @param {Object} config
+ * @param {string} entry
+ * @returns {boolean}
+ */
+function isEntryOpen(config, entry) {
+  if (!config) return false;
+  if (entry === 'quick') return config.quickOpen !== false;
+  return config.helperOpen !== false;
+}
+
 var Logic = {
   STYLES: STYLES,
   MODEL_CATALOG: MODEL_CATALOG,
@@ -1223,6 +1237,7 @@ var Logic = {
   mimeToExt: mimeToExt,
   validateUploadImage: validateUploadImage,
   buildUploadFileName: buildUploadFileName,
-  nextUploadSeq: nextUploadSeq
+  nextUploadSeq: nextUploadSeq,
+  isEntryOpen: isEntryOpen
 };
 

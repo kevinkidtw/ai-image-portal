@@ -3,6 +3,11 @@
 document.addEventListener('DOMContentLoaded', function() {
   // 核心狀態
   var state = {
+    entries: { helper: true, quick: true }, // 老師開放的入口
+    entryChosen: false, // 這次瀏覽已選「生圖小幫手」
+    entryActive: false, // 已進入生圖小幫手（年段選擇或工作台）
+    entryNoticeText: '',
+    levelInited: false,
     level: null, // 'middle' | 'upper' | 'junior'
     mode: 'text', // 'text' | 'photo'
     selectedStyle: 'pixar',
@@ -64,6 +69,13 @@ document.addEventListener('DOMContentLoaded', function() {
   var currentLevelName = document.getElementById('currentLevelName');
   var changeLevelBtn = document.getElementById('changeLevelBtn');
   var levelPickerSection = document.getElementById('levelPickerSection');
+  var entryPickerSection = document.getElementById('entryPickerSection');
+  var entryHelperCard = document.getElementById('entryHelperCard');
+  var entryQuickCard = document.getElementById('entryQuickCard');
+  var entryHelperStatus = document.getElementById('entryHelperStatus');
+  var entryQuickStatus = document.getElementById('entryQuickStatus');
+  var entryNotice = document.getElementById('entryNotice');
+  var switchEntryBtn = document.getElementById('switchEntryBtn');
   var classCodeCard = document.getElementById('classCodeCard');
   var classCodeInput = document.getElementById('classCodeInput');
   var classCodeBtn = document.getElementById('classCodeBtn');
@@ -386,6 +398,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (classCodeCard) classCodeCard.style.display = 'block';
         if (mainWorkspace) mainWorkspace.style.display = 'none';
         if (levelPickerSection) levelPickerSection.style.display = 'none';
+        if (entryPickerSection) entryPickerSection.style.display = 'none';
         if (classCodeNotice) {
           if (savedCode && data.codeOk === false) {
             classCodeNotice.textContent = '通行碼已更換，請重新輸入老師提供的新通行碼！';
@@ -399,7 +412,20 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
       } else {
         if (classCodeCard) classCodeCard.style.display = 'none';
-        if (!state.level) {
+        state.entries = normalizeEntries(data.entries);
+        if (!state.entryActive) {
+          // 尚未進入工具：通行碼之後先選工具（生圖小幫手／快速生圖室），老師沒開放的入口不能進
+          if (state.entryChosen && state.entries.helper) {
+            enterHelper();
+          } else {
+            if (state.entryChosen && !state.entries.helper) {
+              state.entryChosen = false;
+              rememberEntry('');
+              state.entryNoticeText = '老師目前沒有開放「生圖小幫手」，請選擇其他工具。';
+            }
+            showEntryPicker();
+          }
+        } else if (!state.level) {
           showLevelPicker();
         } else {
           if (mainWorkspace) mainWorkspace.style.display = 'block';
@@ -814,6 +840,115 @@ document.addEventListener('DOMContentLoaded', function() {
         rebuildFromBlanksBtn.style.display = 'none';
         updateCharCount();
       }
+    });
+  }
+
+  // =========================================================
+  // 工具選擇（通行碼之後：生圖小幫手／快速生圖室）
+  // =========================================================
+  function normalizeEntries(entries) {
+    // 舊版後端沒有 entries 欄位時視為兩個都開放
+    return {
+      helper: !(entries && entries.helper === false),
+      quick: !(entries && entries.quick === false)
+    };
+  }
+
+  function rememberEntry(entry) {
+    try {
+      if (entry) {
+        sessionStorage.setItem('ai_portal_entry', entry);
+      } else {
+        sessionStorage.removeItem('ai_portal_entry');
+      }
+    } catch (e) {}
+  }
+
+  function readEntryChoice() {
+    // 老師分享的年段連結（?level=）直接進生圖小幫手
+    var urlLevel = new URLSearchParams(window.location.search).get('level');
+    if (urlLevel && LEVELS[urlLevel]) return true;
+    try {
+      return sessionStorage.getItem('ai_portal_entry') === 'helper';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function renderEntryCard(card, statusEl, isOpen) {
+    if (!card) return;
+    card.disabled = !isOpen;
+    card.setAttribute('aria-disabled', isOpen ? 'false' : 'true');
+    if (statusEl) statusEl.textContent = isOpen ? '開放中' : '老師還沒開放';
+  }
+
+  function showEntryPicker() {
+    state.entryActive = false;
+    if (mainWorkspace) mainWorkspace.style.display = 'none';
+    if (levelPickerSection) levelPickerSection.style.display = 'none';
+    if (levelNavBadge) levelNavBadge.style.display = 'none';
+    if (switchEntryBtn) switchEntryBtn.style.display = 'none';
+    if (entryPickerSection) entryPickerSection.style.display = 'block';
+
+    renderEntryCard(entryHelperCard, entryHelperStatus, state.entries.helper);
+    renderEntryCard(entryQuickCard, entryQuickStatus, state.entries.quick);
+
+    var notice = state.entryNoticeText;
+    if (!notice && !state.entries.helper && !state.entries.quick) {
+      notice = '老師還沒開放任何工具，請等老師說開始。';
+    }
+    if (entryNotice) {
+      entryNotice.textContent = notice || '';
+      entryNotice.style.display = notice ? 'block' : 'none';
+    }
+  }
+
+  function enterHelper() {
+    state.entryActive = true;
+    state.entryNoticeText = '';
+    if (entryPickerSection) entryPickerSection.style.display = 'none';
+    if (switchEntryBtn) switchEntryBtn.style.display = 'inline-block';
+    if (!state.levelInited) {
+      state.levelInited = true;
+      initLevel();
+    } else if (!state.level) {
+      showLevelPicker();
+    } else {
+      if (levelNavBadge) levelNavBadge.style.display = 'inline-flex';
+      if (mainWorkspace) mainWorkspace.style.display = 'block';
+    }
+  }
+
+  function pickEntry(entry) {
+    if (entry === 'helper') {
+      if (!state.entries.helper) return;
+      state.entryChosen = true;
+      rememberEntry('helper');
+      enterHelper();
+    } else if (entry === 'quick') {
+      if (!state.entries.quick) return;
+      rememberEntry('quick');
+      window.location.href = 'quick.html';
+    }
+  }
+
+  if (entryHelperCard) {
+    entryHelperCard.addEventListener('click', function() { pickEntry('helper'); });
+  }
+  if (entryQuickCard) {
+    entryQuickCard.addEventListener('click', function() { pickEntry('quick'); });
+  }
+
+  if (switchEntryBtn) {
+    switchEntryBtn.addEventListener('click', function() {
+      state.entryChosen = false;
+      state.entryNoticeText = '';
+      rememberEntry('');
+      var u = new URL(window.location.href);
+      u.searchParams.delete('level');
+      window.history.replaceState({}, '', u.toString());
+      showEntryPicker();
+      checkStatus();
     });
   }
 
@@ -1621,7 +1756,8 @@ document.addEventListener('DOMContentLoaded', function() {
         mode: state.mode,
         style: state.selectedStyle,
         prompt: prompt,
-        classCode: code
+        classCode: code,
+        entry: 'helper'
       };
       if (state.selectedModel) {
         reqPayload.modelId = state.selectedModel;
@@ -1742,6 +1878,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
       case 'CLOSED':
         state.serverOpen = false;
+        refreshStartButton();
+        showAlert('danger', friendlyMsg);
+        break;
+
+      case 'ENTRY_CLOSED':
         refreshStartButton();
         showAlert('danger', friendlyMsg);
         break;
@@ -1883,8 +2024,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (alertBox) alertBox.style.display = 'none';
   }
 
-  // 啟動程序
-  initLevel();
+  // 啟動程序：等狀態回來（通行碼 → 選工具）後才初始化年段
+  state.entryChosen = readEntryChoice();
   checkStatus();
   startStatusAutoPolling();
 

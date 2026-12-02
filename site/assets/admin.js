@@ -24,6 +24,9 @@ document.addEventListener('DOMContentLoaded', function() {
   var btnOpen50 = document.getElementById('btnOpen50');
   var btnOpenForever = document.getElementById('btnOpenForever');
   var btnCloseNow = document.getElementById('btnCloseNow');
+  var inputHelperOpen = document.getElementById('inputHelperOpen');
+  var inputQuickOpen = document.getElementById('inputQuickOpen');
+  var entryToggleMsg = document.getElementById('entryToggleMsg');
 
   // 班級通行碼
   var currentClassCodeDisplay = document.getElementById('currentClassCodeDisplay');
@@ -132,6 +135,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // 渲染所有管理端畫面
   function renderAllDashboard() {
     renderOpenStatus();
+    renderEntryToggles();
     renderClassCode();
     renderStudentUrls();
     renderStats();
@@ -211,6 +215,48 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // 1-2. 學生入口開關（生圖小幫手／快速生圖室）
+  function renderEntryToggles() {
+    var c = state.config;
+    if (!c) return;
+    if (inputHelperOpen) inputHelperOpen.checked = c.helperOpen !== false;
+    if (inputQuickOpen) inputQuickOpen.checked = c.quickOpen !== false;
+  }
+
+  function saveEntryToggles() {
+    if (!inputHelperOpen || !inputQuickOpen) return;
+    inputHelperOpen.disabled = true;
+    inputQuickOpen.disabled = true;
+    if (entryToggleMsg) {
+      entryToggleMsg.textContent = '儲存中…';
+      entryToggleMsg.style.color = 'var(--ink-2)';
+    }
+    ApiClient.adminRequest('admin.setConfig', {
+      helperOpen: Boolean(inputHelperOpen.checked),
+      quickOpen: Boolean(inputQuickOpen.checked)
+    }).then(function(res) {
+      inputHelperOpen.disabled = false;
+      inputQuickOpen.disabled = false;
+      if (res.ok) {
+        state.config = res.data;
+        renderEntryToggles();
+        if (entryToggleMsg) {
+          entryToggleMsg.textContent = '已儲存';
+          entryToggleMsg.style.color = 'var(--success)';
+        }
+      } else {
+        renderEntryToggles();
+        if (entryToggleMsg) {
+          entryToggleMsg.textContent = res.message || '儲存失敗，請再試一次';
+          entryToggleMsg.style.color = 'var(--danger)';
+        }
+      }
+    });
+  }
+
+  if (inputHelperOpen) inputHelperOpen.addEventListener('change', saveEntryToggles);
+  if (inputQuickOpen) inputQuickOpen.addEventListener('change', saveEntryToggles);
+
   // 2. 班級通行碼
   function renderClassCode() {
     var code = state.config.classCode;
@@ -269,6 +315,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var uEl = document.getElementById('urlUpper');
     var jEl = document.getElementById('urlJunior');
     var qEl = document.getElementById('urlQuick');
+    var eEl = document.getElementById('urlEntry');
+    if (eEl) eEl.textContent = base;
     if (mEl) mEl.textContent = base + '?level=middle';
     if (uEl) uEl.textContent = base + '?level=upper';
     if (jEl) jEl.textContent = base + '?level=junior';

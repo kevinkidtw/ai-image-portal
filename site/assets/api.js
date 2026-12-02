@@ -3,6 +3,7 @@
 var ApiClient = {
   ERROR_MESSAGES: {
     CLOSED: '老師還沒開放喔，等老師說開始再試！',
+    ENTRY_CLOSED: '老師還沒開放這個工具喔，請回到選單選別的工具！',
     BAD_CODE: '班級通行碼不對，再問一下老師～',
     COOLDOWN: '休息一下，{n} 秒後再畫下一張',
     DEVICE_LIMIT: '你今天的次數都用完了，明天再來！',
@@ -220,6 +221,7 @@ var ApiClient = {
             deviceRemaining: 0,
             cooldownSec: 20,
             mode: { text: true, photo: true },
+            entries: { helper: mockCode !== 'HELPER_CLOSED', quick: mockCode !== 'QUICK_CLOSED' },
             upload: mockUpload
           }
         });
@@ -241,6 +243,7 @@ var ApiClient = {
             deviceRemaining: 10,
             cooldownSec: 5,
             mode: { text: true, photo: true },
+            entries: { helper: mockCode !== 'HELPER_CLOSED', quick: mockCode !== 'QUICK_CLOSED' },
             upload: mockUpload
           }
         });
@@ -262,6 +265,7 @@ var ApiClient = {
           deviceRemaining: 10,
           cooldownSec: 5,
           mode: { text: true, photo: true },
+          entries: { helper: mockCode !== 'HELPER_CLOSED', quick: mockCode !== 'QUICK_CLOSED' },
           upload: mockUpload
         }
       });
@@ -325,7 +329,8 @@ var ApiClient = {
       classCode: params.classCode || '',
       mode: params.mode || 'text',
       style: params.style,
-      prompt: params.prompt
+      prompt: params.prompt,
+      entry: params.entry === 'quick' ? 'quick' : 'helper'
     };
 
     if (params.modelId) {
@@ -392,7 +397,8 @@ var ApiClient = {
       classCode: params.classCode || '',
       keywords: params.keywords || [],
       level: params.level || 'upper',
-      style: params.style || ''
+      style: params.style || '',
+      entry: params.entry === 'quick' ? 'quick' : 'helper'
     };
 
     return this.fetchWithTimeout(CONFIG.BACKEND_URL, {
@@ -637,6 +643,8 @@ var ApiClient = {
             { id: 'gpt-image-1', provider: 'openai', label: 'OpenAI 畫家（GPT Image）', desc: 'OpenAI 影像模型', supportsPhoto: true }
           ],
           allowPhoto: true,
+          helperOpen: true,
+          quickOpen: true,
           hasGeminiKey: true,
           hasOpenAIKey: false,
           hasXaiKey: true,

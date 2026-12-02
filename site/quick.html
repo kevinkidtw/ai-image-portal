@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261202c">
+  <link rel="stylesheet" href="assets/style.css?v=20261202d">
 </head>
 <body>
   <!-- 測試模式提示條 -->
@@ -27,6 +27,7 @@
         <div id="schoolName" class="brand-school">選關鍵字，讓 AI 協助寫提示詞並畫出作品</div>
       </div>
       <div class="status-badge-group">
+        <a id="backToMenuLink" class="change-level-btn" href="index.html">回選單</a>
         <span id="statusLight" class="status-indicator open">檢查狀態中…</span>
         <div id="remainingBadge" class="quota-indicator">你今天還可以畫 -- 張</div>
       </div>
@@ -48,6 +49,13 @@
         <input type="text" id="classCodeInput" class="class-code-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="1234">
         <button id="classCodeBtn" class="action-btn" type="button">確認通行碼</button>
       </div>
+    </div>
+
+    <!-- 老師尚未開放快速生圖室 -->
+    <div id="quickClosedCard" class="card entry-closed-card" style="display:none;">
+      <h2 class="entry-closed-title">快速生圖室還沒開放</h2>
+      <p class="entry-closed-text">等老師開放後再進來，或回到選單選別的工具。</p>
+      <a class="action-btn entry-closed-btn" href="index.html">回選單</a>
     </div>
 
     <!-- 三步驟專注精靈工作區 -->
@@ -211,10 +219,10 @@
     <div id="quickUploadFooterNotice" style="display:none;margin-top:4px;">上傳作品時，你的學校和姓名會一起傳給老師。</div>
   </footer>
 
-  <script src="assets/config.js?v=20261202c"></script>
-  <script src="assets/image.js?v=20261202c"></script>
-  <script src="assets/api.js?v=20261202c"></script>
-  <script src="assets/keywords.js?v=20261202c"></script>
-  <script src="assets/quick.js?v=20261202c"></script>
+  <script src="assets/config.js?v=20261202d"></script>
+  <script src="assets/image.js?v=20261202d"></script>
+  <script src="assets/api.js?v=20261202d"></script>
+  <script src="assets/keywords.js?v=20261202d"></script>
+  <script src="assets/quick.js?v=20261202d"></script>
 </body>
 </html>

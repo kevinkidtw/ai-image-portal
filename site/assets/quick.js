@@ -2,6 +2,7 @@
 
 document.addEventListener('DOMContentLoaded', function() {
   var state = {
+    entered: false, // 已進入快速生圖室（之後老師關閉也不踢出）
     step: 1, // 1 | 2 | 3
     mode: 'text', // 'text' | 'photo'
     selectedStyle: 'pixar',
@@ -39,6 +40,7 @@ document.addEventListener('DOMContentLoaded', function() {
   var alertText = document.getElementById('alertText');
   var alertIcon = document.getElementById('alertIcon');
   var classCodeCard = document.getElementById('classCodeCard');
+  var quickClosedCard = document.getElementById('quickClosedCard');
   var classCodeInput = document.getElementById('classCodeInput');
   var classCodeBtn = document.getElementById('classCodeBtn');
   var classCodeNotice = document.getElementById('classCodeNotice');
@@ -499,7 +501,8 @@ document.addEventListener('DOMContentLoaded', function() {
         keywords: state.selectedKeywords.slice(),
         level: 'upper',
         style: state.selectedStyle,
-        classCode: code
+        classCode: code,
+        entry: 'quick'
       }).then(function(res) {
         state.expandingPrompt = false;
         quickExpandPromptBtn.textContent = 'AI 一鍵生成範例提示詞';
@@ -591,6 +594,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (data.needCode && (!savedCode || data.codeOk === false)) {
         if (classCodeCard) classCodeCard.style.display = 'block';
         if (quickWorkspace) quickWorkspace.style.display = 'none';
+        if (quickClosedCard) quickClosedCard.style.display = 'none';
         if (classCodeNotice) {
           if (savedCode && data.codeOk === false) {
             classCodeNotice.textContent = '通行碼已更換，請重新輸入老師提供的新通行碼！';
@@ -605,6 +609,16 @@ document.addEventListener('DOMContentLoaded', function() {
       }
 
       if (classCodeCard) classCodeCard.style.display = 'none';
+
+      // 老師沒開放快速生圖室時不能進入（已在使用中的學生不踢出，生圖時後端會擋）
+      if (!state.entered && data.entries && data.entries.quick === false) {
+        if (quickWorkspace) quickWorkspace.style.display = 'none';
+        if (quickClosedCard) quickClosedCard.style.display = 'block';
+        refreshActionButtons();
+        return;
+      }
+      state.entered = true;
+      if (quickClosedCard) quickClosedCard.style.display = 'none';
       if (quickWorkspace) quickWorkspace.style.display = 'flex';
 
       if (data.mode && data.mode.photo === false) {
@@ -1134,7 +1148,8 @@ document.addEventListener('DOMContentLoaded', function() {
       mode: state.mode,
       style: state.selectedStyle,
       prompt: prompt,
-      classCode: code
+      classCode: code,
+      entry: 'quick'
     };
     if (state.selectedModel) {
       reqPayload.modelId = state.selectedModel;

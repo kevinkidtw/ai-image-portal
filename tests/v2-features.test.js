@@ -540,3 +540,101 @@ describe('2026-12-02 Gemini 模型升級驗證（Nano Banana 2.1）', () => {
     assert.strictEqual(res.mime, 'image/png');
   });
 });
+
+describe('通行碼後選工具：老師分別開放「生圖小幫手」與「快速生圖室」', () => {
+  const geminiImage = () => ({
+    code: 200,
+    text: JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ inlineData: { mimeType: 'image/png', data: TINY_PNG } }] } }] })
+  });
+  const genBody = (entry) => {
+    const b = { action: 'generate', deviceId: DEV_A, mode: 'text', style: 'pixar', prompt: '一隻在花叢飛舞的蝴蝶' };
+    if (entry !== undefined) b.entry = entry;
+    return b;
+  };
+
+  test('預設兩個入口都開放（相容舊設定），status 回傳 entries', () => {
+    const env = makeEnv();
+    const r = env.get({ action: 'status', deviceId: DEV_A });
+    assert.deepStrictEqual(r.data.entries, { helper: true, quick: true });
+    assert.strictEqual(Logic.isEntryOpen({}, 'quick'), true);
+    assert.strictEqual(Logic.isEntryOpen({ quickOpen: false }, 'quick'), false);
+    assert.strictEqual(Logic.isEntryOpen({ quickOpen: false }, undefined), true, '未帶 entry 視為生圖小幫手');
+    assert.strictEqual(Logic.isEntryOpen({ helperOpen: false }, 'xyz'), false, '不認得的 entry 視為生圖小幫手');
+    assert.strictEqual(Logic.isEntryOpen(null, 'quick'), false);
+  });
+
+  test('快速生圖室關閉：quick 生圖與 AI 範例提示詞都回 ENTRY_CLOSED 且不扣額度；小幫手照常可用', () => {
+    const env = makeEnv({ QUICK_OPEN: 'false' });
+    env.setFetch(geminiImage);
+    assert.deepStrictEqual(env.get({ action: 'status', deviceId: DEV_A }).data.entries, { helper: true, quick: false });
+
+    const q = env.post(genBody('quick'));
+    assert.strictEqual(q.ok, false);
+    assert.strictEqual(q.code, 'ENTRY_CLOSED');
+    assert.strictEqual(q.message, Logic.ERROR_MESSAGES.ENTRY_CLOSED);
+    assert.strictEqual(env.count(), 0, '被擋的請求不可扣額度');
+    assert.strictEqual(env.fetchCalls.length, 0, '被擋的請求不可呼叫 AI');
+    assert.strictEqual(env.lock.held, false);
+
+    const e = env.post({ action: 'expandPrompt', deviceId: DEV_A, keywords: ['小狐狸'], level: 'upper', entry: 'quick' });
+    assert.strictEqual(e.code, 'ENTRY_CLOSED');
+    assert.strictEqual(env.fetchCalls.length, 0);
+
+    const h = env.post(genBody('helper'));
+    assert.strictEqual(h.ok, true, JSON.stringify(h));
+    assert.strictEqual(env.count(), 1);
+  });
+
+  test('生圖小幫手關閉：helper 與未帶 entry 的請求都被擋，快速生圖室照常可用', () => {
+    const env = makeEnv({ HELPER_OPEN: 'false' });
+    env.setFetch(geminiImage);
+    assert.strictEqual(env.post(genBody('helper')).code, 'ENTRY_CLOSED');
+    assert.strictEqual(env.post(genBody()).code, 'ENTRY_CLOSED');
+    assert.strictEqual(env.count(), 0);
+    const q = env.post(genBody('quick'));
+    assert.strictEqual(q.ok, true, JSON.stringify(q));
+  });
+
+  test('admin.setConfig 可切換兩個入口（只接受布林），getConfig 回傳目前狀態', () => {
+    const env = makeEnv();
+    const bad = env.post({ action: 'admin.setConfig', adminPassword: ADMIN_PW, quickOpen: 'false' });
+    assert.strictEqual(bad.code, 'BAD_REQUEST');
+    assert.strictEqual(env.props.has('QUICK_OPEN') && env.props.get('QUICK_OPEN') === 'false', false, '不合法的值不可寫入');
+
+    const ok = env.post({ action: 'admin.setConfig', adminPassword: ADMIN_PW, helperOpen: true, quickOpen: false });
+    assert.strictEqual(ok.ok, true, JSON.stringify(ok));
+    assert.strictEqual(ok.data.helperOpen, true);
+    assert.strictEqual(ok.data.quickOpen, false);
+    assert.strictEqual(env.props.get('QUICK_OPEN'), 'false');
+    assert.deepStrictEqual(env.get({ action: 'status', deviceId: DEV_A }).data.entries, { helper: true, quick: false });
+
+    const back = env.post({ action: 'admin.setConfig', adminPassword: ADMIN_PW, quickOpen: true });
+    assert.strictEqual(back.data.quickOpen, true);
+  });
+
+  test('前端：index 有兩張大卡片與換工具按鈕；quick 有未開放卡片與回選單；生圖請求帶 entry', () => {
+    const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const index = read('site/index.html');
+    assert.ok(/id="entryPickerSection"/.test(index));
+    assert.ok(/<button id="entryHelperCard" class="entry-card[^"]*" type="button" data-entry="helper">/.test(index));
+    assert.ok(/<button id="entryQuickCard" class="entry-card[^"]*" type="button" data-entry="quick">/.test(index));
+    assert.ok(/id="switchEntryBtn"/.test(index));
+    assert.ok(index.indexOf('id="classCodeCard"') < index.indexOf('id="entryPickerSection"'), '選工具畫面排在通行碼之後');
+
+    const quick = read('site/quick.html');
+    assert.ok(/id="quickClosedCard"/.test(quick));
+    assert.ok(/id="backToMenuLink"[^>]*href="index.html"/.test(quick));
+
+    const app = read('site/assets/app.js');
+    assert.ok(/entry: 'helper'/.test(app));
+    assert.ok(/window\.location\.href = 'quick\.html'/.test(app));
+    assert.ok(!/\n  initLevel\(\);\n  checkStatus\(\);/.test(app), '不可在狀態回來前就初始化年段');
+    const quickJs = read('site/assets/quick.js');
+    assert.strictEqual((quickJs.match(/entry: 'quick'/g) || []).length, 2, '生圖與 AI 範例提示詞都要帶 entry: quick');
+    assert.ok(/data\.entries\.quick === false/.test(quickJs));
+
+    const admin = read('site/admin.html');
+    assert.ok(/id="inputHelperOpen"/.test(admin) && /id="inputQuickOpen"/.test(admin));
+    assert.ok(/id="urlEntry"/.test(admin));
+  });
+});

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261202c">
+  <link rel="stylesheet" href="assets/style.css?v=20261202d">
 </head>
 <body>
   <!-- 測試模式提示條 -->
@@ -27,6 +27,7 @@
         <div id="schoolName" class="brand-school" style="display:none;">國小課堂 AI 探索</div>
       </div>
       <div class="status-badge-group">
+        <button id="switchEntryBtn" class="change-level-btn" type="button" style="display:none;">換工具</button>
         <div id="levelNavBadge" class="level-nav-badge" style="display:none;">
           <span id="currentLevelName" class="level-badge-name"></span>
           <button id="changeLevelBtn" class="change-level-btn" type="button">換年段</button>
@@ -51,6 +52,35 @@
         <p id="classCodeNotice" class="class-code-notice">老師會在黑板或投影幕上公布今日的 4 位數字通行碼喔！</p>
         <input type="text" id="classCodeInput" class="class-code-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="1234">
         <button id="classCodeBtn" class="action-btn" type="button">確認通行碼</button>
+      </div>
+    </div>
+
+    <!-- 工具選擇畫面（通行碼之後） -->
+    <div id="entryPickerSection" class="card entry-picker-section" style="display:none;">
+      <h2 class="entry-picker-title">今天想用哪一個工具？</h2>
+      <p class="entry-picker-subtitle">點一張大卡片開始創作</p>
+      <p id="entryNotice" class="entry-notice" style="display:none;"></p>
+      <div class="entry-cards-grid">
+        <button id="entryHelperCard" class="entry-card entry-card--helper" type="button" data-entry="helper">
+          <span class="entry-card-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </span>
+          <span class="entry-card-name">生圖小幫手</span>
+          <span class="entry-card-tagline">一步步學會寫提示詞</span>
+          <span class="entry-card-desc">依照你的年段，用詞卡、範本或八段式結構，把想法說清楚，再請 AI 畫出來。</span>
+          <span class="entry-card-meta">中年級・高年級・國中</span>
+          <span id="entryHelperStatus" class="entry-card-status">開放中</span>
+        </button>
+        <button id="entryQuickCard" class="entry-card entry-card--quick" type="button" data-entry="quick">
+          <span class="entry-card-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg>
+          </span>
+          <span class="entry-card-name">快速生圖室</span>
+          <span class="entry-card-tagline">選關鍵字，三步驟完成作品</span>
+          <span class="entry-card-desc">挑幾個關鍵字，AI 幫你寫好提示詞並馬上畫出作品，完成後還能上傳給老師。</span>
+          <span class="entry-card-meta">三步驟精靈・可上傳作品</span>
+          <span id="entryQuickStatus" class="entry-card-status">開放中</span>
+        </button>
       </div>
     </div>
 
@@ -282,10 +312,10 @@
     <div style="margin-top:4px;font-size:12px;color:var(--ink-2);">部分範本改編自 <a href="https://github.com/PicoTrex/Awesome-Nano-Banana-images" target="_blank" rel="noopener noreferrer" style="color:var(--ink);text-decoration:underline;">PicoTrex/Awesome-Nano-Banana-images</a>（Apache-2.0）</div>
   </footer>
 
-  <script src="assets/config.js?v=20261202c"></script>
-  <script src="assets/image.js?v=20261202c"></script>
-  <script src="assets/api.js?v=20261202c"></script>
-  <script src="assets/levels.js?v=20261202c"></script>
-  <script src="assets/app.js?v=20261202c"></script>
+  <script src="assets/config.js?v=20261202d"></script>
+  <script src="assets/image.js?v=20261202d"></script>
+  <script src="assets/api.js?v=20261202d"></script>
+  <script src="assets/levels.js?v=20261202d"></script>
+  <script src="assets/app.js?v=20261202d"></script>
 </body>
 </html>

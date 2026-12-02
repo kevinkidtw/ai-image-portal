@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261202c">
+  <link rel="stylesheet" href="assets/style.css?v=20261202d">
 </head>
 <body>
   <!-- 測試模式黃色便利貼 -->
@@ -66,6 +66,18 @@
             <button id="btnCloseNow" class="quick-btn" style="color:var(--pencil-red);border-color:var(--pencil-red);" type="button">立即關閉</button>
           </div>
         </div>
+        <div class="entry-toggle-row">
+          <span class="entry-toggle-label">學生可以進入的工具：</span>
+          <label class="entry-toggle">
+            <input type="checkbox" id="inputHelperOpen">
+            <span>生圖小幫手（分年段）</span>
+          </label>
+          <label class="entry-toggle">
+            <input type="checkbox" id="inputQuickOpen">
+            <span>快速生圖室</span>
+          </label>
+          <span id="entryToggleMsg" class="entry-toggle-msg"></span>
+        </div>
       </div>
 
       <div class="admin-grid-2">
@@ -83,8 +95,13 @@
         <!-- 區塊 2-2: 學生網址卡片 (6 節) -->
         <div class="card">
           <h3 class="card-title">學生網址（分年段連結）</h3>
-          <p style="font-size:13px;color:var(--ink-2);margin-bottom:12px;">複製對應年段的連結給班級學生，學生進入後可直接使用該年段介面</p>
+          <p style="font-size:13px;color:var(--ink-2);margin-bottom:12px;">「總入口」會讓學生輸入通行碼後自己選工具；年段連結可直接進入該年段介面</p>
           <div class="student-urls-list">
+            <div class="student-url-row">
+              <span class="url-level-badge">總入口</span>
+              <span id="urlEntry" class="url-display"></span>
+              <button type="button" class="quick-btn copy-url-btn" data-url-id="urlEntry">複製</button>
+            </div>
             <div class="student-url-row">
               <span class="url-level-badge">中年級</span>
               <span id="urlMiddle" class="url-display"></span>
@@ -316,8 +333,8 @@
     AI 創意生圖入口網站 • 教師私有管理控制台
   </footer>
 
-  <script src="assets/config.js?v=20261202c"></script>
-  <script src="assets/api.js?v=20261202c"></script>
-  <script src="assets/admin.js?v=20261202c"></script>
+  <script src="assets/config.js?v=20261202d"></script>
+  <script src="assets/api.js?v=20261202d"></script>
+  <script src="assets/admin.js?v=20261202d"></script>
 </body>
 </html>
