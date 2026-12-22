@@ -672,4 +672,11 @@ describe('2026-12-22 模型升級驗證（Nano Banana 3、GPT Image 2.6）', () 
     const list = Logic.getAvailableModels({ provider: 'openai', openaiApiKey: 'sk-test', openaiModel: 'gpt-image-1', allowedModels: [] });
     assert.deepStrictEqual(Array.from(list, (m) => m.id), ['gpt-image-2.6-flare']);
   });
+
+  test('OpenAI 照片模式的 multipart 欄位不得有數字（Apps Script 會把 1 轉成 1.0）', () => {
+    const req = Providers.buildOpenAIRequest('sk-test', 'gpt-image-2.6-flare', {
+      prompt: '變成動畫', mode: 'photo', image: TINY_PNG, imageMime: 'image/png'
+    }, () => ({ _type: 'Blob' }));
+    Object.entries(req.payload).forEach(([k, v]) => assert.notStrictEqual(typeof v, 'number', k));
+  });
 });

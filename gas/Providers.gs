@@ -210,7 +210,7 @@ function buildOpenAIRequest(apiKey, model, options, blobBuilder) {
     var editPayload = {
       model: targetModel,
       prompt: opts.prompt || '',
-      n: 1,
+      // 不送 n（預設就是 1）：Apps Script 的 multipart 會把數字 1 轉成 "1.0"，OpenAI 會回 400
       size: '1024x1024',
       quality: opts.quality || 'low',
       image: blobBuilder(opts.image, opts.imageMime || 'image/png', filename)
