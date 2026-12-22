@@ -134,10 +134,10 @@ var ApiClient = {
       supportsPhoto: true
     },
     {
-      id: 'gemini-nano-banana-2.1',
+      id: 'gemini-nano-banana-3',
       provider: 'gemini',
-      label: '標準畫家（Nano Banana 2.1）',
-      desc: '速度與畫質均衡，課堂預設推薦',
+      label: '標準畫家（Nano Banana 3）',
+      desc: '2026 年 12 月最新版，課堂預設推薦',
       supportsPhoto: true
     },
     {
@@ -215,7 +215,7 @@ var ApiClient = {
             codeOk: true,
             styles: self.STYLES,
             models: self.MOCK_MODELS,
-            defaultModel: 'gemini-nano-banana-2.1',
+            defaultModel: 'gemini-nano-banana-3',
             promptHelper: { enabled: true },
             remainingToday: 0,
             deviceRemaining: 0,
@@ -237,7 +237,7 @@ var ApiClient = {
             codeOk: false,
             styles: self.STYLES,
             models: self.MOCK_MODELS,
-            defaultModel: 'gemini-nano-banana-2.1',
+            defaultModel: 'gemini-nano-banana-3',
             promptHelper: { enabled: true },
             remainingToday: 180,
             deviceRemaining: 10,
@@ -259,7 +259,7 @@ var ApiClient = {
           codeOk: true,
           styles: self.STYLES,
           models: self.MOCK_MODELS,
-          defaultModel: 'gemini-nano-banana-2.1',
+          defaultModel: 'gemini-nano-banana-3',
           promptHelper: { enabled: true },
           remainingToday: 180,
           deviceRemaining: 10,
@@ -313,7 +313,7 @@ var ApiClient = {
             data: {
               image: fakeBase64,
               mime: 'image/png',
-              model: params.modelId || 'gemini-nano-banana-2.1',
+              model: params.modelId || 'gemini-nano-banana-3',
               deviceRemaining: 9,
               remainingToday: 179,
               requestId: 'mock-' + Date.now()
@@ -629,18 +629,20 @@ var ApiClient = {
           provider: 'gemini',
           xaiModel: 'grok-imagine-image',
           xaiQuality: 'low',
-          allowedModels: ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1', 'grok-imagine-image'],
-          defaultModel: 'gemini-nano-banana-2.1',
+          allowedModels: ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-3', 'grok-imagine-image'],
+          defaultModel: 'gemini-nano-banana-3',
           promptHelperEnabled: true,
           promptHelperModel: 'gemini-3.5-flash-lite',
           modelCatalog: [
             { id: 'gemini-3.1-flash-lite-image', provider: 'gemini', label: '極速畫家（Gemini Flash Lite）', desc: '速度最快、最省額度，適合練習發想', supportsPhoto: true },
-            { id: 'gemini-nano-banana-2.1', provider: 'gemini', label: '標準畫家（Nano Banana 2.1）', desc: '速度與畫質均衡，課堂預設推薦', supportsPhoto: true },
+            { id: 'gemini-nano-banana-3', provider: 'gemini', label: '標準畫家（Nano Banana 3）', desc: '2026 年 12 月最新版，課堂預設推薦', supportsPhoto: true },
+            { id: 'gemini-nano-banana-2.1', provider: 'gemini', label: '前一代標準畫家（Nano Banana 2.1）', desc: '新版畫不出來時的備用選擇', supportsPhoto: true },
             { id: 'gemini-3-pro-image', provider: 'gemini', label: '細緻畫家（Gemini Pro）', desc: '細節與排版表現佳，較耗額度', supportsPhoto: true },
-            { id: 'gemini-3.1-flash-image', provider: 'gemini', label: '舊版標準畫家（即將淘汰）', desc: 'Google 已標示淘汰，建議改用 Nano Banana 2.1', supportsPhoto: true },
+            { id: 'gemini-3.1-flash-image', provider: 'gemini', label: '舊版標準畫家（即將淘汰）', desc: 'Google 已標示淘汰，建議改用 Nano Banana 3', supportsPhoto: true },
             { id: 'grok-imagine-image', provider: 'xai', label: '創意畫家（xAI Grok）', desc: '風格鮮明、經濟實惠', supportsPhoto: true },
             { id: 'grok-imagine-image-2.0', provider: 'xai', label: '寫實畫家（xAI Grok 2.0）', desc: '寫實與照片改編表現佳', supportsPhoto: true },
-            { id: 'gpt-image-1', provider: 'openai', label: 'OpenAI 畫家（GPT Image）', desc: 'OpenAI 影像模型', supportsPhoto: true }
+            { id: 'gpt-image-2.6-flare', provider: 'openai', label: '靈活畫家（GPT Image 2.6 Flare）', desc: 'OpenAI 較快的版本，適合快速嘗試', supportsPhoto: true },
+            { id: 'gpt-image-2.6-sunburst', provider: 'openai', label: '精緻畫家（GPT Image 2.6 Sunburst）', desc: 'OpenAI 細節較多的版本，等待時間較長', supportsPhoto: true }
           ],
           allowPhoto: true,
           helperOpen: true,
@@ -727,7 +729,7 @@ var ApiClient = {
                     resultCode: 'SUCCESS',
                     durationMs: 3120,
                     provider: 'gemini',
-                    model: 'gemini-nano-banana-2.1',
+                    model: 'gemini-nano-banana-3',
                     errorDetail: ''
                   },
                   {
@@ -751,7 +753,7 @@ var ApiClient = {
                     resultCode: 'BLOCKED_PROMPT',
                     durationMs: 45,
                     provider: 'gemini',
-                    model: 'gemini-nano-banana-2.1',
+                    model: 'gemini-nano-banana-3',
                     errorDetail: 'Blocked keyword in prompt'
                   }
                 ]

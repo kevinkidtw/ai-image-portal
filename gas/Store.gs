@@ -7,9 +7,9 @@
 var DEFAULT_CONFIG = {
   PROVIDER: 'gemini',
   GEMINI_API_KEY: '',
-  GEMINI_MODEL: 'gemini-nano-banana-2.1',
+  GEMINI_MODEL: 'gemini-nano-banana-3',
   OPENAI_API_KEY: '',
-  OPENAI_MODEL: 'gpt-image-1',
+  OPENAI_MODEL: 'gpt-image-2.6-flare',
   OPENAI_QUALITY: 'low',
   XAI_API_KEY: '',
   XAI_MODEL: 'grok-imagine-image',

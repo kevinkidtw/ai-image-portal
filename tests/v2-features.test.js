@@ -512,7 +512,7 @@ describe('2026-12-02 Gemini 模型升級驗證（Nano Banana 2.1）', () => {
   test('Store 預設 geminiModel 與 promptHelperModel 正確', () => {
     const StoreModule = loadGasScript('gas/Store.gs');
     const cfg = StoreModule.Store.getConfig({});
-    assert.strictEqual(cfg.geminiModel, 'gemini-nano-banana-2.1');
+    assert.strictEqual(cfg.geminiModel, 'gemini-nano-banana-3');
     assert.strictEqual(cfg.promptHelperModel, 'gemini-3.5-flash-lite');
   });
 
@@ -636,5 +636,40 @@ describe('通行碼後選工具：老師分別開放「生圖小幫手」與「�
     const admin = read('site/admin.html');
     assert.ok(/id="inputHelperOpen"/.test(admin) && /id="inputQuickOpen"/.test(admin));
     assert.ok(/id="urlEntry"/.test(admin));
+  });
+});
+
+describe('2026-12-22 模型升級驗證（Nano Banana 3、GPT Image 2.6）', () => {
+  test('Nano Banana 3 固定 1:1、1K 並把思考調到最低；其他 Gemini 模型不送 thinkingConfig', () => {
+    const cfgOf = (model) => JSON.parse(Providers.buildGeminiRequest(GEMINI_KEY, model, { prompt: '小貓', mode: 'text' }).payload).generationConfig;
+    assert.deepStrictEqual(cfgOf('gemini-nano-banana-3'), {
+      responseModalities: ['IMAGE'],
+      imageConfig: { aspectRatio: '1:1', imageSize: '1K' },
+      thinkingConfig: { thinkingLevel: 'MINIMAL' }
+    });
+    assert.strictEqual(cfgOf('gemini-nano-banana-2.1').thinkingConfig, undefined);
+    assert.strictEqual(cfgOf('gemini-3.1-flash-lite-image').thinkingConfig, undefined);
+  });
+
+  test('parseGeminiResponse 跳過思考草稿圖，回傳成品', () => {
+    const res = Providers.parseGeminiResponse({
+      candidates: [{ finishReason: 'STOP', content: { parts: [
+        { thought: true, inlineData: { mimeType: 'image/png', data: 'DRAFT' } },
+        { inlineData: { mimeType: 'image/png', data: TINY_PNG } }
+      ] } }]
+    });
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(res.image, TINY_PNG);
+  });
+
+  test('模型目錄有新模型，且不再列出已停用的 gpt-image-1', () => {
+    const ids = Array.from(Logic.MODEL_CATALOG, (m) => m.id);
+    ['gemini-nano-banana-3', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'].forEach((id) => assert.ok(ids.includes(id), id));
+    assert.ok(!ids.includes('gpt-image-1'));
+  });
+
+  test('指令碼屬性殘留 gpt-image-1 時，自動改用接替模型', () => {
+    const list = Logic.getAvailableModels({ provider: 'openai', openaiApiKey: 'sk-test', openaiModel: 'gpt-image-1', allowedModels: [] });
+    assert.deepStrictEqual(Array.from(list, (m) => m.id), ['gpt-image-2.6-flare']);
   });
 });

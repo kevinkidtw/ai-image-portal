@@ -7,7 +7,7 @@
  * 端點：https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent
  * 金鑰一律放 Header x-goog-api-key，絕不可放 URL 參數
  * @param {string} apiKey
- * @param {string} model - 例如 "gemini-nano-banana-2.1"
+ * @param {string} model - 例如 "gemini-nano-banana-3"
  * @param {Object} options - { prompt: string, mode: 'text'|'photo', image?: string, imageMime?: string }
  * @returns {{url: string, method: string, headers: Object, payload: string}}
  */
@@ -15,7 +15,7 @@ function buildGeminiRequest(apiKey, model, options) {
   if (!apiKey || typeof apiKey !== 'string') {
     throw new Error('apiKey is required for Gemini request');
   }
-  var targetModel = model || 'gemini-nano-banana-2.1';
+  var targetModel = model || 'gemini-nano-banana-3';
   var opts = options || {};
   var mode = opts.mode === 'photo' ? 'photo' : 'text';
 
@@ -55,6 +55,11 @@ function buildGeminiRequest(apiKey, model, options) {
       { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_LOW_AND_ABOVE' }
     ]
   };
+
+  // Nano Banana 3 預設會用 medium 思考，思考另外計費也較慢；課堂用途調到最低
+  if (targetModel === 'gemini-nano-banana-3') {
+    body.generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+  }
 
   return {
     url: url,
@@ -140,6 +145,8 @@ function parseGeminiResponse(response) {
   var parts = (candidate.content && candidate.content.parts) ? candidate.content.parts : [];
   for (var i = 0; i < parts.length; i++) {
     var part = parts[i];
+    // 思考過程的草稿圖不是成品，跳過
+    if (part.thought) continue;
     if (part.inlineData && part.inlineData.data) {
       return {
         ok: true,
@@ -171,7 +178,7 @@ function parseGeminiResponse(response) {
  * 照片模式：POST https://api.openai.com/v1/images/edits (multipart)
  * 注意：GPT image 模型不支援 response_format；edits 端點不支援 moderation
  * @param {string} apiKey
- * @param {string} model - 例如 "gpt-image-1" 或 "gpt-image-2"
+ * @param {string} model - 例如 "gpt-image-2.6-flare" 或 "gpt-image-2.6-sunburst"
  * @param {Object} options - { prompt: string, mode: 'text'|'photo', image?: string, imageMime?: string, quality?: string }
  * @param {Function} [blobBuilder] - 呼叫端傳入之 Blob 產生器（照片模式必填）
  * @returns {{url: string, method: string, headers: Object, payload: any}}
@@ -180,7 +187,7 @@ function buildOpenAIRequest(apiKey, model, options, blobBuilder) {
   if (!apiKey || typeof apiKey !== 'string') {
     throw new Error('apiKey is required for OpenAI request');
   }
-  var targetModel = model || 'gpt-image-1';
+  var targetModel = model || 'gpt-image-2.6-flare';
   var opts = options || {};
   var mode = opts.mode === 'photo' ? 'photo' : 'text';
 

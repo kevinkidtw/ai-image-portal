@@ -15,9 +15,9 @@ describe('Store.gs 單元測試', () => {
 
       assert.strictEqual(config.provider, 'gemini');
       assert.strictEqual(config.geminiApiKey, '');
-      assert.strictEqual(config.geminiModel, 'gemini-nano-banana-2.1');
+      assert.strictEqual(config.geminiModel, 'gemini-nano-banana-3');
       assert.strictEqual(config.openaiApiKey, '');
-      assert.strictEqual(config.openaiModel, 'gpt-image-1');
+      assert.strictEqual(config.openaiModel, 'gpt-image-2.6-flare');
       assert.strictEqual(config.openaiQuality, 'low');
       assert.strictEqual(config.adminPasswordHash, '');
       assert.strictEqual(config.adminPasswordSalt, '');

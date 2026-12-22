@@ -174,10 +174,17 @@ var MODEL_CATALOG = [
     supportsPhoto: true
   },
   {
+    id: 'gemini-nano-banana-3',
+    provider: 'gemini',
+    label: '標準畫家（Nano Banana 3）',
+    desc: '2026 年 12 月最新版，課堂預設推薦',
+    supportsPhoto: true
+  },
+  {
     id: 'gemini-nano-banana-2.1',
     provider: 'gemini',
-    label: '標準畫家（Nano Banana 2.1）',
-    desc: '速度與畫質均衡，課堂預設推薦',
+    label: '前一代標準畫家（Nano Banana 2.1）',
+    desc: '新版畫不出來時的備用選擇',
     supportsPhoto: true
   },
   {
@@ -191,7 +198,7 @@ var MODEL_CATALOG = [
     id: 'gemini-3.1-flash-image',
     provider: 'gemini',
     label: '舊版標準畫家（即將淘汰）',
-    desc: 'Google 已標示淘汰，建議改用 Nano Banana 2.1',
+    desc: 'Google 已標示淘汰，建議改用 Nano Banana 3',
     supportsPhoto: true
   },
   {
@@ -209,13 +216,28 @@ var MODEL_CATALOG = [
     supportsPhoto: true
   },
   {
-    id: 'gpt-image-1',
+    id: 'gpt-image-2.6-flare',
     provider: 'openai',
-    label: 'OpenAI 畫家（GPT Image）',
-    desc: 'OpenAI 影像模型',
+    label: '靈活畫家（GPT Image 2.6 Flare）',
+    desc: 'OpenAI 較快的版本，適合快速嘗試',
+    supportsPhoto: true
+  },
+  {
+    id: 'gpt-image-2.6-sunburst',
+    provider: 'openai',
+    label: '精緻畫家（GPT Image 2.6 Sunburst）',
+    desc: 'OpenAI 細節較多的版本，等待時間較長',
     supportsPhoto: true
   }
 ];
+
+/**
+ * 官方已停用的模型 → 接替模型
+ * 指令碼屬性可能還存著舊值（setupOnce 會寫入當時的預設值），用這張表自動換成還能用的模型
+ */
+var RETIRED_MODELS = {
+  'gpt-image-1': 'gpt-image-2.6-flare'
+};
 
 /**
  * 在 MODEL_CATALOG 中尋找模型定義
@@ -284,12 +306,13 @@ function getAvailableModels(config) {
   var fallbackProvider = (c.provider === 'openai' || c.provider === 'xai') ? c.provider : 'gemini';
   var fallbackModelId = '';
   if (fallbackProvider === 'openai') {
-    fallbackModelId = c.openaiModel || 'gpt-image-1';
+    fallbackModelId = c.openaiModel || 'gpt-image-2.6-flare';
   } else if (fallbackProvider === 'xai') {
     fallbackModelId = c.xaiModel || 'grok-imagine-image';
   } else {
-    fallbackModelId = c.geminiModel || 'gemini-nano-banana-2.1';
+    fallbackModelId = c.geminiModel || 'gemini-nano-banana-3';
   }
+  fallbackModelId = RETIRED_MODELS[fallbackModelId] || fallbackModelId;
 
   var catalogItem = findModelInCatalog(fallbackModelId);
   if (catalogItem) {

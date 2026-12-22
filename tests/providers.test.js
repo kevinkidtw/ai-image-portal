@@ -148,7 +148,7 @@ describe('Providers.gs 單元測試', () => {
   // -------------------------------------------------------------
   describe('buildOpenAIRequest', () => {
     const apiKey = 'sk-proj-FakeOpenAIKey1234567890';
-    const model = 'gpt-image-1';
+    const model = 'gpt-image-2.6-flare';
 
     test('文字模式組裝正確（不含 response_format，含 moderation: auto 與 quality）(必修 4)', () => {
       const options = {

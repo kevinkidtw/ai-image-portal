@@ -249,9 +249,9 @@ generate 流程：
 |---|---|---|
 | `PROVIDER` | `gemini` | `gemini`、`xai` 或 `openai` |
 | `GEMINI_API_KEY` | （老師手動填） | |
-| `GEMINI_MODEL` | `gemini-nano-banana-2.1` | 2026-12-02 查證 `aistudio.google.com/docs`：原 `gemini-3.1-flash-image` 於 2026-10-06 標為 deprecated，改用 GA 模型 `gemini-nano-banana-2.1`（每張 1K 約 US$0.0336）。呼叫方式維持 `generateContent` |
+| `GEMINI_MODEL` | `gemini-nano-banana-3` | 2026-12-22 查證 `aistudio.google.com/docs`：2026-12 推出的穩定版，1K 每張 US$0.0336，與 2.1 同價，支援 `generateContent`。`gemini-3.1-flash-image` 已淘汰，官方建議改用本模型 |
 | `OPENAI_API_KEY` | （選填） | |
-| `OPENAI_MODEL` | `gpt-image-1` | 2026-10-07 已查證在允許清單中；參考網站用的是 `gpt-image-2`。**GPT image 模型不支援 `response_format`，不要送** |
+| `OPENAI_MODEL` | `gpt-image-2.6-flare` | 2026-12-22 查證 OpenAI 停用清單：`gpt-image-1` 已於 2026-10-23 停用，舊值由 `Logic.RETIRED_MODELS` 自動轉換。**GPT image 模型不支援 `response_format`，不要送** |
 | `OPENAI_QUALITY` | `low` | 省錢 |
 | `XAI_API_KEY` | （選填） | xAI API 金鑰 |
 | `XAI_MODEL` | `grok-imagine-image` | 2026-11-26 查證 `docs.x.ai`：支援 `grok-imagine-image`、`grok-imagine-image-2.0` |
